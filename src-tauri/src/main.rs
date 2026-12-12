@@ -2,6 +2,8 @@
 // Read-only so far: it lists drives, and scans a music folder for what the player files will need.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[allow(dead_code)] // used by the export step (phase 4); tested now
+mod anlz;
 mod audio;
 mod drives;
 mod rekordbox_xml;
