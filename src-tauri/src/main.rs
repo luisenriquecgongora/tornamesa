@@ -2,17 +2,15 @@
 // Read-only so far: it lists drives, and scans a music folder for what the player files will need.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[allow(dead_code)] // used by the export step (phase 4); tested now
 mod anlz;
 mod audio;
 mod drives;
-#[allow(dead_code)] // used by the export step; tested now
+mod export;
 mod pdb;
 mod pdb_defaults;
 mod rekordbox_xml;
 mod serato;
 mod tracks;
-#[allow(dead_code)] // used by the export step (phase 4); tested now
 mod waveform;
 
 use drives::{player_support, Drive};
@@ -97,6 +95,31 @@ fn cli_scan(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn cli_prepare(args: &[String]) -> Result<(), String> {
+    let folder = flag_value(args, "--prepare").ok_or(
+        "usage: tornamesa --prepare <folder> [--mode mixed|serato|auto] [--rekordbox-xml <file>] [--limit N] [--write [--replace]] [--json]",
+    )?;
+    let has = |f: &str| args.iter().any(|a| a == f);
+    let opts = export::Options {
+        scan: tracks::Options {
+            folder: folder.into(),
+            mode: flag_value(args, "--mode").unwrap_or_else(|| "mixed".into()).parse()?,
+            rekordbox_xml: flag_value(args, "--rekordbox-xml").map(Into::into),
+        },
+        write: has("--write"),
+        replace: has("--replace"),
+        limit: flag_value(args, "--limit").map(|n| n.parse().map_err(|_| format!("--limit needs a number, got {n}"))).transpose()?,
+    };
+    let report = export::prepare(&opts, &|done, total| eprint!("\r{done}/{total} tracks"))?;
+    eprintln!();
+    if has("--json") {
+        println!("{}", serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?);
+    } else {
+        print!("{}", export::summary(&report));
+    }
+    Ok(())
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--drives") {
@@ -111,6 +134,13 @@ fn main() {
     }
     if args.iter().any(|a| a == "--scan") {
         if let Err(e) = cli_scan(&args) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if args.iter().any(|a| a == "--prepare") {
+        if let Err(e) = cli_prepare(&args) {
             eprintln!("{e}");
             std::process::exit(1);
         }

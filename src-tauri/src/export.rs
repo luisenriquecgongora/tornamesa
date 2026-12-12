@@ -1,0 +1,607 @@
+//! "Prepare": writes the drive's `PIONEER` folder so players can use it with no laptop: one
+//! analysis folder per track (beat grid, cues, waveforms) and the track database with playlists.
+//! Music files are only read. Nothing outside `PIONEER/` is written, nothing is deleted, and an
+//! existing rekordbox export is only replaced when the caller says so.
+
+use crate::anlz;
+use crate::audio;
+use crate::pdb;
+use crate::rekordbox_xml::{self, RbLibrary};
+use crate::serato::{self, path_key};
+use crate::tracks::{self, choose, drive_root, folder_playlist, list_files, Known, Mode, Source};
+use crate::waveform;
+use rayon::prelude::*;
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::time::Instant;
+
+pub struct Options {
+    pub scan: tracks::Options,
+    /// false: do everything except writing (a preview).
+    pub write: bool,
+    /// Allow replacing an export that already exists in `PIONEER/rekordbox`.
+    pub replace: bool,
+    /// Only the first N tracks (in path order), for trying things out.
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Failure {
+    pub path: String,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report {
+    pub drive_root: String,
+    pub pioneer_dir: String,
+    pub wrote: bool,
+    pub replaced_export: bool,
+    pub tracks: usize,
+    pub skipped_unplayable: usize,
+    pub with_grid: usize,
+    /// Tracks with no DJ beat grid: playable, but without grid until Tornamesa's own beat
+    /// analysis (phase 5).
+    pub without_grid: usize,
+    pub with_cues: usize,
+    pub cue_points: usize,
+    pub playlists: usize,
+    pub files_written: usize,
+    pub bytes_written: u64,
+    /// Files that could not be decoded or written, at most 300.
+    pub failures: Vec<Failure>,
+    pub seconds: f64,
+}
+
+/// What we learn about one track.
+struct Out {
+    player_path: String,
+    key: String,
+    name_size: (String, u64),
+    size: u64,
+    ext: String,
+    title: String,
+    artist: String,
+    album: String,
+    genre: String,
+    musical_key: String,
+    year: u16,
+    comment: String,
+    bpm: f64,
+    duration_ms: u32,
+    sample_rate: u32,
+    bits: Option<u32>,
+    has_grid: bool,
+    cue_points: usize,
+    analyze_path: String,
+    playlist: String,
+}
+
+/// Title, artist and so on from ID3 (MP3, WAV, AIFF); other files fall back to Serato or the name.
+#[derive(Default)]
+struct Meta {
+    title: String,
+    artist: String,
+    album: String,
+    genre: String,
+    year: u16,
+    comment: String,
+}
+
+fn read_meta(path: &Path) -> Meta {
+    use id3::TagLike;
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    if !matches!(ext.as_str(), "mp3" | "wav" | "aif" | "aiff") {
+        return Meta::default();
+    }
+    let Ok(tag) = id3::Tag::read_from_path(path) else { return Meta::default() };
+    let s = |v: Option<&str>| v.unwrap_or_default().trim().to_string();
+    let genre = tag.genre_parsed().map(|g| g.trim().to_string()).unwrap_or_default();
+    let comment = tag.comments().next().map(|c| c.text.trim().to_string()).unwrap_or_default();
+    Meta {
+        title: s(tag.title()),
+        artist: s(tag.artist()),
+        album: s(tag.album()),
+        genre,
+        year: tag.year().filter(|y| (1..=9999).contains(y)).unwrap_or(0) as u16,
+        comment,
+    }
+}
+
+/// Today as `YYYY-MM-DD` (UTC), without a date library.
+pub fn today() -> String {
+    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86_400) as i64;
+    civil_date(days)
+}
+
+/// Days since 1970-01-01 to a calendar date (Howard Hinnant's algorithm).
+pub fn civil_date(days: i64) -> String {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// The root of the drive the computer runs from (`C:\\` on Windows, `/` on a Mac). Players never
+/// read it, and music must not be copied there.
+pub fn is_system_root(root: &Path) -> bool {
+    if root == Path::new("/") {
+        return true;
+    }
+    let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+    let r = root.to_string_lossy().trim_end_matches(['\\', '/']).to_ascii_uppercase();
+    r == system.trim_end_matches(['\\', '/']).to_ascii_uppercase()
+}
+
+/// Writes a file through a temporary name so a half-written file never replaces a good one.
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tornamesa-tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// Gives ids to names, case-insensitively, in first-seen order. Empty names get id 0.
+#[derive(Default)]
+struct Names {
+    ids: HashMap<String, u32>,
+    rows: Vec<(u32, String)>,
+}
+
+impl Names {
+    fn id(&mut self, name: &str) -> u32 {
+        let name = name.trim();
+        if name.is_empty() {
+            return 0;
+        }
+        let next = self.rows.len() as u32 + 1;
+        let id = *self.ids.entry(name.to_lowercase()).or_insert(next);
+        if id == next {
+            self.rows.push((id, name.to_string()));
+        }
+        id
+    }
+}
+
+pub fn prepare(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<Report, String> {
+    let started = Instant::now();
+    let folder = &opts.scan.folder;
+    if !folder.is_dir() {
+        return Err(format!("{} is not a folder", folder.display()));
+    }
+    let mode = opts.scan.mode;
+    let root = drive_root(folder);
+    if opts.write && is_system_root(&root) {
+        return Err(format!(
+            "{} is the computer's own drive; Tornamesa only writes to an external music drive",
+            root.display()
+        ));
+    }
+    let pioneer = root.join("PIONEER");
+    let existing = pioneer.join("rekordbox").join("export.pdb").exists();
+    if opts.write && existing && !opts.replace {
+        return Err(format!(
+            "{} already has a rekordbox export; preview first, then confirm replacing it",
+            root.display()
+        ));
+    }
+
+    let mut files = list_files(folder);
+    if let Some(n) = opts.limit {
+        files.truncate(n);
+    }
+    let total = files.len();
+    progress(0, total);
+
+    let use_serato = mode != Mode::Auto;
+    let use_rekordbox = mode == Mode::Mixed;
+    let library = if use_serato { serato::read_library(&root) } else { serato::Library::default() };
+    let rb: RbLibrary = match (&opts.scan.rekordbox_xml, use_rekordbox) {
+        (Some(p), true) => {
+            let xml = std::fs::read_to_string(p).map_err(|e| format!("could not read {}: {e}", p.display()))?;
+            rekordbox_xml::parse(&xml)
+        }
+        _ => RbLibrary::default(),
+    };
+    let rb_index = rb.by_name_and_size();
+
+    let done = AtomicUsize::new(0);
+    let failures = Mutex::new(Vec::<Failure>::new());
+    let written = AtomicUsize::new(0);
+    let bytes_written = AtomicUsize::new(0);
+    let skipped = AtomicUsize::new(0);
+    let date = today();
+    let fail = |path: &Path, note: String| {
+        let mut f = failures.lock().expect("lock");
+        if f.len() < 300 {
+            f.push(Failure { path: path.display().to_string(), note });
+        }
+    };
+
+    let outs: Vec<Out> = files
+        .par_iter()
+        .filter_map(|path| {
+            let n = done.fetch_add(1, Ordering::Relaxed) + 1;
+            if n % 20 == 0 || n == total {
+                progress(n, total);
+            }
+            if !audio::check(path).playable {
+                skipped.fetch_add(1, Ordering::Relaxed);
+                return None;
+            }
+            let rel = path.strip_prefix(&root).unwrap_or(path).to_string_lossy().replace('\\', "/");
+            let player_path = format!("/{}", rel.trim_start_matches('/'));
+            let key = path_key(&rel);
+            let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+            let file_name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let tags = if use_serato { serato::read_file_tags(path) } else { serato::FileTags::default() };
+            let db = library.tracks.get(&key);
+            let rbt = if use_rekordbox { rb_index.get(&(file_name.to_lowercase(), size)).map(|i| &rb.tracks[*i]) } else { None };
+
+            let analysis = match waveform::analyse(path) {
+                Ok(a) if a.duration_ms > 0 => a,
+                Ok(_) => {
+                    fail(path, "no audio decoded".into());
+                    return None;
+                }
+                Err(e) => {
+                    fail(path, e);
+                    return None;
+                }
+            };
+            let known = Known {
+                serato_grid: !tags.grid.is_empty(),
+                serato_cues: !tags.markers.cues.is_empty() || !tags.markers.loops.is_empty(),
+                rekordbox_grid: rbt.is_some_and(|t| !t.tempos.is_empty()),
+                rekordbox_cues: rbt.is_some_and(|t| !t.marks.is_empty()),
+            };
+            let (grid_from, cues_from) = choose(mode, known);
+            let beats = match grid_from {
+                Source::Serato => anlz::beats_from_serato(&tags.grid, analysis.duration_ms),
+                Source::Rekordbox => rbt.map(|t| anlz::beats_from_rekordbox(&t.tempos, analysis.duration_ms)).unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            let cues = match cues_from {
+                Some(Source::Serato) => anlz::cues_from_serato(&tags.markers.cues, &tags.markers.loops),
+                Some(Source::Rekordbox) => rbt.map(|t| anlz::cues_from_rekordbox(&t.marks)).unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            let waves = waveform::encode(&analysis, &waveform::SCALING);
+            let dir = anlz::analysis_dir(&player_path);
+            if opts.write {
+                let t = anlz::Track { player_path: &player_path, beats: &beats, cues: &cues, waveforms: &waves };
+                for (name, bytes) in [("ANLZ0000.DAT", anlz::dat(&t)), ("ANLZ0000.EXT", anlz::ext(&t))] {
+                    let target = root.join(&dir).join(name);
+                    match write_atomic(&target, &bytes) {
+                        Ok(()) => {
+                            written.fetch_add(1, Ordering::Relaxed);
+                            bytes_written.fetch_add(bytes.len(), Ordering::Relaxed);
+                        }
+                        Err(e) => fail(&target, format!("could not write: {e}")),
+                    }
+                }
+            }
+
+            let meta = read_meta(path);
+            let pick = |a: &str, b: Option<&String>| if a.is_empty() { b.cloned().unwrap_or_default() } else { a.to_string() };
+            let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+            let mut title = pick(&meta.title, db.map(|d| &d.title));
+            if title.is_empty() {
+                title = rbt.map(|t| t.name.clone()).filter(|n| !n.is_empty()).unwrap_or(stem);
+            }
+            let mut artist = pick(&meta.artist, db.map(|d| &d.artist));
+            if artist.is_empty() {
+                artist = rbt.map(|t| t.artist.clone()).unwrap_or_default();
+            }
+            let bpm = beats
+                .first()
+                .map(|b| b.bpm)
+                .or(tags.bpm)
+                .or(db.and_then(|d| d.bpm))
+                .or(rbt.and_then(|t| t.bpm))
+                .unwrap_or(0.0);
+            let musical_key = tags
+                .key
+                .clone()
+                .or(db.and_then(|d| d.key.clone()))
+                .or(rbt.and_then(|t| t.key.clone()))
+                .filter(|_| mode != Mode::Auto)
+                .unwrap_or_default();
+            Some(Out {
+                player_path,
+                key,
+                name_size: (file_name.to_lowercase(), size),
+                size,
+                ext,
+                title,
+                artist,
+                album: pick(&meta.album, db.map(|d| &d.album)),
+                genre: pick(&meta.genre, db.map(|d| &d.genre)),
+                musical_key,
+                year: meta.year,
+                comment: meta.comment,
+                bpm,
+                duration_ms: analysis.duration_ms,
+                sample_rate: analysis.sample_rate,
+                bits: analysis.bits,
+                has_grid: !beats.is_empty(),
+                cue_points: cues.len(),
+                analyze_path: format!("/{dir}/ANLZ0000.DAT"),
+                playlist: folder_playlist(folder, path),
+            })
+        })
+        .collect();
+
+    // The database: ids in path order, shared names deduplicated.
+    let (mut artists, mut albums_names, mut genres, mut keys) = (Names::default(), Names::default(), Names::default(), Names::default());
+    let mut albums: Vec<pdb::Album> = Vec::new();
+    let mut lib = pdb::Library::default();
+    let mut by_key: HashMap<&str, u32> = HashMap::new();
+    let mut by_name_size: HashMap<&(String, u64), u32> = HashMap::new();
+    for (i, o) in outs.iter().enumerate() {
+        let id = i as u32 + 1;
+        let artist_id = artists.id(&o.artist);
+        let before = albums_names.rows.len();
+        let album_id = albums_names.id(&o.album);
+        if albums_names.rows.len() > before {
+            albums.push(pdb::Album { id: album_id, name: o.album.trim().to_string(), artist_id });
+        }
+        let seconds = o.duration_ms / 1000;
+        lib.tracks.push(pdb::Track {
+            id,
+            title: o.title.clone(),
+            artist_id,
+            album_id,
+            genre_id: genres.id(&o.genre),
+            label_id: 0,
+            key_id: keys.id(&o.musical_key),
+            file_path: o.player_path.clone(),
+            file_size: o.size.min(u32::MAX as u64) as u32,
+            file_type: pdb::file_type(&o.ext),
+            sample_rate: o.sample_rate,
+            sample_depth: o.bits.unwrap_or(16) as u16,
+            bitrate: if seconds > 0 { (o.size * 8 / 1000 / seconds as u64) as u32 } else { 0 },
+            duration_s: seconds.min(u16::MAX as u32) as u16,
+            tempo: (o.bpm * 100.0).round() as u32,
+            year: o.year,
+            track_number: 0,
+            comment: o.comment.clone(),
+            analyze_path: o.analyze_path.clone(),
+            analyze_date: date.clone(),
+            date_added: date.clone(),
+        });
+        by_key.insert(o.key.as_str(), id);
+        by_name_size.insert(&o.name_size, id);
+    }
+    lib.artists = artists.rows;
+    lib.albums = albums;
+    lib.genres = genres.rows;
+    lib.keys = keys.rows;
+
+    // Playlists: one folder per source, playlists inside it.
+    let mut groups: Vec<(&str, Vec<(String, Vec<u32>)>)> = Vec::new();
+    let kinds = tracks::playlist_kinds(mode);
+    if kinds.contains(&tracks::PlaylistKind::Crate) {
+        let crates = library
+            .crates
+            .iter()
+            .map(|c| (c.name.clone(), c.tracks.iter().filter_map(|t| by_key.get(path_key(t).as_str()).copied()).collect()))
+            .collect();
+        groups.push(("Serato crates", crates));
+    }
+    if kinds.contains(&tracks::PlaylistKind::Rekordbox) && !rb.playlists.is_empty() {
+        let ids: HashMap<&str, &rekordbox_xml::RbTrack> = rb.tracks.iter().map(|t| (t.id.as_str(), t)).collect();
+        let lists = rb
+            .playlists
+            .iter()
+            .map(|p| {
+                let tracks = p
+                    .tracks
+                    .iter()
+                    .filter_map(|id| ids.get(id.as_str()))
+                    .filter_map(|t| {
+                        let name = rekordbox_xml::file_name(&t.location).to_lowercase();
+                        by_name_size.get(&(name, t.size)).copied()
+                    })
+                    .collect();
+                (p.name.clone(), tracks)
+            })
+            .collect();
+        groups.push(("rekordbox", lists));
+    }
+    if kinds.contains(&tracks::PlaylistKind::Folder) {
+        let mut folders: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
+        for (i, o) in outs.iter().enumerate() {
+            folders.entry(o.playlist.as_str()).or_default().push(i as u32 + 1);
+        }
+        groups.push(("Folders", folders.into_iter().map(|(n, t)| (n.to_string(), t)).collect()));
+    }
+    let mut next_id = 1u32;
+    let mut playlists = 0;
+    for (sort, (group, lists)) in groups.into_iter().filter(|(_, l)| l.iter().any(|(_, t)| !t.is_empty())).enumerate() {
+        let folder_id = next_id;
+        next_id += 1;
+        lib.playlists.push(pdb::PlaylistNode { id: folder_id, parent_id: 0, name: group.into(), is_folder: true, sort_order: sort as u32 });
+        for (pos, (name, tracks)) in lists.into_iter().filter(|(_, t)| !t.is_empty()).enumerate() {
+            lib.playlists.push(pdb::PlaylistNode { id: next_id, parent_id: folder_id, name, is_folder: false, sort_order: pos as u32 });
+            lib.entries.push((next_id, tracks));
+            next_id += 1;
+            playlists += 1;
+        }
+    }
+
+    if opts.write {
+        for (name, bytes) in [("export.pdb", pdb::export_pdb(&lib)), ("exportExt.pdb", pdb::export_ext_pdb())] {
+            let target = pioneer.join("rekordbox").join(name);
+            write_atomic(&target, &bytes).map_err(|e| format!("could not write {}: {e}", target.display()))?;
+            written.fetch_add(1, Ordering::Relaxed);
+            bytes_written.fetch_add(bytes.len(), Ordering::Relaxed);
+        }
+    }
+
+    let mut failures = failures.into_inner().expect("lock");
+    failures.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(Report {
+        drive_root: root.display().to_string(),
+        pioneer_dir: pioneer.display().to_string(),
+        wrote: opts.write,
+        replaced_export: opts.write && existing,
+        tracks: outs.len(),
+        skipped_unplayable: skipped.into_inner(),
+        with_grid: outs.iter().filter(|o| o.has_grid).count(),
+        without_grid: outs.iter().filter(|o| !o.has_grid).count(),
+        with_cues: outs.iter().filter(|o| o.cue_points > 0).count(),
+        cue_points: outs.iter().map(|o| o.cue_points).sum(),
+        playlists,
+        files_written: written.into_inner(),
+        bytes_written: bytes_written.into_inner() as u64,
+        failures,
+        seconds: started.elapsed().as_secs_f64(),
+    })
+}
+
+pub fn summary(r: &Report) -> String {
+    let verb = if r.wrote { "Prepared" } else { "Preview (nothing written)" };
+    let mut s = format!(
+        "{verb}: {} tracks in {:.0} s\n  beat grid: {} (no grid yet: {})\n  cues: {} tracks, {} points\n  playlists: {}\n  skipped (player can't play): {}\n",
+        r.tracks, r.seconds, r.with_grid, r.without_grid, r.with_cues, r.cue_points, r.playlists, r.skipped_unplayable
+    );
+    if r.wrote {
+        s += &format!("  wrote {} files, {:.1} MB, to {}\n", r.files_written, r.bytes_written as f64 / 1e6, r.pioneer_dir);
+    }
+    if !r.failures.is_empty() {
+        s += &format!("  problems: {}\n", r.failures.len());
+        for f in r.failures.iter().take(10) {
+            s += &format!("    {}: {}\n", f.path, f.note);
+        }
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_are_computed_without_a_library() {
+        assert_eq!(civil_date(0), "1970-01-01");
+        assert_eq!(civil_date(20_434), "2025-12-12");
+        assert_eq!(civil_date(11_016), "2000-02-29");
+    }
+
+    #[test]
+    fn the_system_drive_is_never_written() {
+        assert!(is_system_root(Path::new("/")));
+        assert!(is_system_root(Path::new("C:\\")) || std::env::var("SystemDrive").is_ok_and(|d| d != "C:"));
+        assert!(!is_system_root(Path::new("F:\\")));
+        assert!(!is_system_root(Path::new("/Volumes/PortableSSD")));
+        let opts = Options {
+            scan: tracks::Options { folder: std::env::temp_dir(), mode: Mode::Auto, rekordbox_xml: None },
+            write: true,
+            replace: true,
+            limit: Some(0),
+        };
+        if drive_root(&std::env::temp_dir()).parent().is_none() {
+            let e = prepare(&opts, &|_, _| {}).unwrap_err();
+            assert!(e.contains("computer's own drive"), "{e}");
+        }
+    }
+
+    #[test]
+    fn names_get_shared_ids_ignoring_case() {
+        let mut n = Names::default();
+        assert_eq!((n.id("Daft Punk"), n.id("daft punk "), n.id(""), n.id("Justice")), (1, 1, 0, 2));
+        assert_eq!(n.rows, vec![(1, "Daft Punk".to_string()), (2, "Justice".to_string())]);
+    }
+
+    fn wav(path: &Path, seconds: u32) {
+        let rate = 44_100u32;
+        let n = rate * seconds;
+        let mut b = b"RIFF".to_vec();
+        b.extend((36 + n * 2).to_le_bytes());
+        b.extend(b"WAVEfmt ");
+        b.extend(16u32.to_le_bytes());
+        b.extend(1u16.to_le_bytes());
+        b.extend(1u16.to_le_bytes());
+        b.extend(rate.to_le_bytes());
+        b.extend((rate * 2).to_le_bytes());
+        b.extend(2u16.to_le_bytes());
+        b.extend(16u16.to_le_bytes());
+        b.extend(b"data");
+        b.extend((n * 2).to_le_bytes());
+        for i in 0..n {
+            let v = ((i as f32 * 0.05).sin() * 8000.0) as i16;
+            b.extend(v.to_le_bytes());
+        }
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b).unwrap();
+    }
+
+    fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+        walkdir::WalkDir::new(dir)
+            .into_iter()
+            .flatten()
+            .filter(|e| e.file_type().is_file())
+            .map(|e| (e.path().to_path_buf(), std::fs::read(e.path()).unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn prepare_writes_only_pioneer_and_leaves_music_untouched() {
+        let drive = std::env::temp_dir().join(format!("tornamesa-prepare-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&drive);
+        // A `_Serato_` folder marks the throwaway folder as the drive root, as on a real music drive.
+        std::fs::create_dir_all(drive.join("_Serato_")).unwrap();
+        wav(&drive.join("Music/House/one.wav"), 3);
+        wav(&drive.join("Music/Techno/two.wav"), 2);
+        std::fs::write(drive.join("Music/notes.txt"), "keep me").unwrap();
+        let before = snapshot(&drive);
+        let opts = |write, replace| Options {
+            scan: tracks::Options { folder: drive.join("Music"), mode: Mode::Auto, rekordbox_xml: None },
+            write,
+            replace,
+            limit: None,
+        };
+
+        let preview = prepare(&opts(false, false), &|_, _| {}).unwrap();
+        assert_eq!((preview.tracks, preview.files_written), (2, 0));
+        assert_eq!(snapshot(&drive), before, "a preview writes nothing");
+
+        let r = prepare(&opts(true, false), &|_, _| {}).unwrap();
+        assert_eq!((r.tracks, r.playlists, r.failures.len()), (2, 2, 0));
+        assert_eq!(r.files_written, 2 * 2 + 2);
+        let after = snapshot(&drive);
+        for (path, bytes) in &before {
+            assert_eq!(after.get(path), Some(bytes), "{} changed", path.display());
+        }
+        for path in after.keys().filter(|p| !before.contains_key(*p)) {
+            assert!(path.starts_with(drive.join("PIONEER")), "wrote outside PIONEER: {}", path.display());
+        }
+        let ext_file = after
+            .iter()
+            .find(|(p, _)| p.to_string_lossy().ends_with("ANLZ0000.EXT"))
+            .map(|(_, b)| b.clone())
+            .unwrap();
+        let names: Vec<String> = anlz::sections(&ext_file).iter().map(|(n, _)| String::from_utf8_lossy(n).to_string()).collect();
+        assert!(names.contains(&"PWV5".to_string()), "{names:?}");
+
+        let again = prepare(&opts(true, false), &|_, _| {});
+        assert!(again.is_err(), "an existing export is not replaced without a yes");
+        assert!(prepare(&opts(true, true), &|_, _| {}).unwrap().replaced_export);
+        std::fs::remove_dir_all(&drive).unwrap();
+    }
+}
