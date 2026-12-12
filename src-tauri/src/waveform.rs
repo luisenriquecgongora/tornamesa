@@ -32,6 +32,9 @@ pub struct Segment {
 pub struct Analysis {
     pub duration_ms: u32,
     pub segments: Vec<Segment>,
+    pub sample_rate: u32,
+    /// Bits per sample of the source, when the format has one (not MP3/AAC).
+    pub bits: Option<u32>,
 }
 
 /// RBJ biquad filter.
@@ -141,7 +144,12 @@ impl Meter {
 
     pub fn finish(mut self) -> Analysis {
         self.flush();
-        Analysis { duration_ms: (self.n * 1000 / self.rate.max(1) as u64) as u32, segments: self.segments }
+        Analysis {
+            duration_ms: (self.n * 1000 / self.rate.max(1) as u64) as u32,
+            segments: self.segments,
+            sample_rate: self.rate,
+            bits: None,
+        }
     }
 }
 
@@ -160,6 +168,7 @@ pub fn analyse(path: &Path) -> Result<Analysis, String> {
     let track = format.tracks().iter().find(|t| t.codec_params.codec != CODEC_TYPE_NULL).ok_or("no audio track")?;
     let track_id = track.id;
     let rate = track.codec_params.sample_rate.ok_or("unknown sample rate")?;
+    let bits = track.codec_params.bits_per_sample;
     let mut decoder = symphonia::default::get_codecs()
         .make(&track.codec_params, &DecoderOptions::default())
         .map_err(|e| format!("unsupported codec: {e}"))?;
@@ -191,7 +200,7 @@ pub fn analyse(path: &Path) -> Result<Analysis, String> {
             meter.push(frame.iter().sum::<f32>() / channels as f32);
         }
     }
-    Ok(meter.finish())
+    Ok(Analysis { bits, ..meter.finish() })
 }
 
 /// Scaling from measurements to the players' integer ranges: value = gain * x^power, clamped.
