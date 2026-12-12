@@ -23,3 +23,7 @@ rayon = "1.12.0"
 [profile.release]
 lto = false
 opt-level = 2
+
+[dev-dependencies]
+binrw = "0.14"
+rekordcrate = { version = "0.3.0", default-features = false }
