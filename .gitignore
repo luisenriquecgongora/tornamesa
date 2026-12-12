@@ -1,0 +1,14 @@
+dist/
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+*.pem
+*.key
+__pycache__/
+*.pyc
+.tmp*/

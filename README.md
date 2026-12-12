@@ -1,0 +1,62 @@
+# Tornamesa
+
+Get a music drive ready for Pioneer DJ players, so you can plug it into a CDJ or XDJ and play with
+**no laptop at the booth**. Tornamesa writes the same files a rekordbox USB export does, next to your
+music, without moving, copying or changing a single song.
+
+```mermaid
+flowchart LR
+    drive["Your music drive<br/>MP3 · WAV · AIFF · M4A"]:::input --> t["Tornamesa"]:::ours
+    dj["Serato / rekordbox data<br/>(if you have any)"]:::input --> t
+    t --> out["PIONEER folder on the same drive"]:::output --> player["XDJ-XZ · CDJ-3000"]:::external
+    classDef ours fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef input fill:#ede9fe,stroke:#7c3aed,color:#3b0764
+    classDef output fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef external fill:#f3f4f6,stroke:#6b7280,color:#374151
+```
+
+## Status
+
+Early. Version 0.1 lists your drives and tells you which Pioneer players can read each one.
+Writing the player files comes next; see [the plan](docs/RESEARCH.md#phased-plan).
+
+## Three ways to prepare a drive
+
+- **Mixed** (default): uses your Serato cues and crates, then your rekordbox analysis, and analyses
+  whatever neither has.
+- **From Serato:** turns your Serato crates, beat grids and cue points into Pioneer files as they are.
+- **Automatic:** for plain downloaded files with no DJ software data. Tornamesa analyses every track
+  and makes one playlist per folder.
+
+## Which players
+
+| Drive format | Players that read it |
+| :--- | :--- |
+| FAT32 | Every Pioneer player (files up to 4 GB) |
+| exFAT | CDJ-3000, CDJ-3000X, XDJ-XZ, XDJ-RX3, XDJ-AZ, OPUS-QUAD, OMNIS-DUO |
+| HFS+ | Most players |
+| NTFS | None |
+
+The newest players (CDJ-3000X, OPUS-QUAD, OMNIS-DUO, XDJ-AZ) also need an encrypted "OneLibrary"
+database. Tornamesa will add it later as an experimental option; until then, use rekordbox once for
+those players. Why: [docs/RESEARCH.md](docs/RESEARCH.md#why-onelibrary-waits).
+
+## Command line
+
+```
+tornamesa --drives     list drives and which players can read them
+tornamesa --version
+```
+
+## Develop
+
+```
+npm install
+npm run tauri dev
+python scripts/verify.py
+```
+
+## Licence
+
+[PolyForm Shield 1.0.0](LICENSE). Not affiliated with Pioneer DJ, AlphaTheta or Serato;
+rekordbox, CDJ and XDJ are their trademarks.

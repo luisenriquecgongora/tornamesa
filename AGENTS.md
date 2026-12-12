@@ -1,0 +1,80 @@
+# Engineering Standards
+
+Tornamesa is a source-available (PolyForm Shield 1.0.0) desktop app and CLI that gets a music drive ready for
+Pioneer DJ players with no laptop: it writes the files a rekordbox USB export would (PIONEER/rekordbox/export.pdb,
+exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Oracliom repos.
+
+### 1. Working style
+- **Act, don't ask** for routine technical choices (naming, libraries, structure): pick the
+  simplest standard idiom and record assumptions in the commit message.
+- **Inspect before asking:** answer questions from the code, tests and config first.
+- **Ask first only** for destructive or irreversible actions (deleting files, dropping data,
+  force-pushing, rewriting history) or truly contradictory requirements.
+- **Change manifest:** before a change touching more than one file, show a table of
+  target file, nature of change, and breaking impact; then go ahead.
+
+### 2. Product invariants (never break these)
+- **Music files are read-only.** Tornamesa never moves, renames, converts or re-tags a music file, and
+  never copies music to another drive. It reads tags (Serato, ID3) without writing them.
+- **Write only Tornamesa's own folders.** Output goes to `PIONEER/` and Tornamesa's cache folder on the
+  chosen drive. Anything else on the drive (backups, documents) is never touched.
+- **Never auto-delete.** Replacing an existing `PIONEER` export needs a preview and an explicit yes.
+- **No telemetry.** Track lists and analysis stay on the machine; nothing is uploaded.
+- **Licences:** no GPL/AGPL code (rbox, Essentia, libKeyFinder) and no non-commercial models (madmom).
+  Permissive (MIT, BSD, Apache, MPL-2.0) only; record each dependency's licence in `docs/RESEARCH.md`.
+- **OneLibrary (`exportLibrary.db`) stays experimental** and off by default until the legal check and a
+  test on a real newest player are done (Jefecito JEF-AD80A8DF).
+
+### 3. Conventional commits
+`<type>(<scope>): <imperative subject under 50 chars>`
+- Types: `feat`, `fix`, `refactor`, `perf`, `chore`, `test`, `docs`, `build`, `ci`.
+- Scopes: `ui`, `scan`, `export`, `analysis`, `tauri`, `docs`, `ci`, `deps`, `config`.
+- Never mention AI, LLMs or prompt tools in commit messages; no AI co-author trailers.
+
+### 4. Commit granularity
+- Atomic commits: refactor, then feat/fix, then test. At most 5 staged files per commit
+  (lockfiles and docs excluded). Every commit compiles and passes tests.
+
+### 5. Definition of done
+- `python scripts/verify.py` passes (frontend build, typecheck and tests; `cargo test`;
+  secret scan when gitleaks is installed). Narrow with `--only frontend|rust|secrets`.
+- Behaviour changes come with a test. Pure logic lives in plain modules
+  (`src/drives.ts`, `src/format.ts`, `src-tauri/src/drives.rs`) so it can be tested.
+
+### 6. Repository map
+| Path | What lives there |
+| :--- | :--- |
+| `src/` | React + Vite + TypeScript UI (drive picker, preparation modes). |
+| `src/drives.ts` | Pure UI logic: player support labels, modes, drive order. |
+| `src-tauri/src/drives.rs` | Which file systems Pioneer players read; drive descriptions. |
+| `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--version`). |
+| `tests/` | Node test runner specs for the UI logic. |
+| `docs/ARCHITECTURE.md` | Colored diagrams of parts and data flow. |
+| `docs/RESEARCH.md` | Pioneer USB formats, players, libraries, licences and the phased plan. |
+
+### 7. Commands
+- Install: `npm install`
+- Dev desktop: `npm run tauri dev`
+- UI tests: `npm test`
+- Build the app: `npm run build:app`
+- Verify everything: `python scripts/verify.py`
+
+### 8. Gotchas
+- Windows file names are case-insensitive: never give a component and a module names that
+  differ only by case (`Drives.tsx` vs `drives.ts`).
+- Tauri command arguments are camelCase in the UI and snake_case in Rust.
+- `tauri::generate_context!` needs `dist/` to exist: run `npm run build` once before `cargo test`.
+
+### 9. Never
+- Never read, print or commit `.env` files, keys or tokens.
+- Never force-push or rewrite published history.
+- Never commit build output, `node_modules/` or `src-tauri/target/`.
+- Never delete user files without an explicit, per-item confirmation from the user.
+- Never write anywhere on a music drive except `PIONEER/` and Tornamesa's cache folder.
+
+### 10. Documentation
+- Explain structure and flows with text plus a colored Mermaid diagram (palette in
+  `docs/ARCHITECTURE.md`); write for an engineer new to the repo.
+- Every pull request says what changed and why, how it was verified, and includes a colored
+  Mermaid diagram of the changed flow. Changes that add or rewire a part update
+  `docs/ARCHITECTURE.md` in the same pull request.
