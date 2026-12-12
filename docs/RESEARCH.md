@@ -1,0 +1,94 @@
+# Research: what a Pioneer player reads, and how we build it
+
+Researched December 2026. Pioneer publishes no specification of these files; everything below comes
+from community reverse-engineering, Pioneer/AlphaTheta notices and product pages. Sources at the end.
+
+## What rekordbox writes to a USB drive
+
+```mermaid
+flowchart TD
+    music["Music files<br/>stay where they are"]:::input
+    subgraph USB["The drive"]
+      pdb["PIONEER/rekordbox/export.pdb<br/>Device Library: tracks, paths, playlists"]:::output
+      ext["PIONEER/rekordbox/exportExt.pdb<br/>extra tags"]:::output
+      anlz["PIONEER/USBANLZ/…/ANLZ0000.DAT .EXT .2EX<br/>beat grid, waveforms, cues, phrases"]:::output
+      one["PIONEER/rekordbox/exportLibrary.db<br/>OneLibrary, SQLCipher-encrypted"]:::gate
+    end
+    music --> pdb & anlz
+    pdb --> older["CDJ-3000, XDJ-XZ, XDJ-RX3,<br/>CDJ-2000NXS2 and older"]:::external
+    one --> newest["CDJ-3000X, OPUS-QUAD,<br/>OMNIS-DUO, XDJ-AZ"]:::external
+    anlz --> older & newest
+    classDef input fill:#ede9fe,stroke:#7c3aed,color:#3b0764
+    classDef gate fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef output fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef external fill:#f3f4f6,stroke:#6b7280,color:#374151
+```
+
+- **export.pdb** ("Device Library"): a custom binary database (DeviceSQL pages) of tracks, artists,
+  albums, keys, colours, file paths and playlists. Read by every Pioneer player except the newest ones.
+- **exportExt.pdb**: extra tag and track information alongside export.pdb.
+- **ANLZ files** (per track, `.DAT`, `.EXT`, `.2EX`): tagged sections with the beat grid, preview and
+  detail waveforms (monochrome, colour, 3-band), hot cues, memory cues, loops and song structure.
+- **exportLibrary.db** ("OneLibrary", formerly Device Library Plus): an SQLite database encrypted with
+  SQLCipher 4 using one key shared by every rekordbox install. rekordbox 7.2.11+ writes both libraries;
+  7.3.0 (December 2026) keeps them in sync automatically.
+- File systems: FAT32 (all players), exFAT (CDJ-3000, CDJ-3000X, XDJ-XZ, XDJ-RX3, XDJ-AZ, OPUS-QUAD,
+  OMNIS-DUO), HFS+ (most). NTFS is not read.
+
+## Existing open-source work and licences
+
+| Project | What it does | Licence | Use in Tornamesa |
+| :--- | :--- | :--- | :--- |
+| crate-digger (Java) | Kaitai specs for PDB and ANLZ | EPL-2.0 / MPL-2.0 / LGPL-3.0 | Format reference |
+| rekordcrate (Rust) | Parses PDB and ANLZ | MPL-2.0 | Library or test oracle for our output |
+| pyrekordbox (Python) | Reads PDB, ANLZ, rekordbox master.db; PDB writing proposed (PR #231) | MIT | Test oracle; reading the rekordbox library |
+| rekordbox-pdb / -rs | Read and write export.pdb | Not stated; check before use | Reference only until licensed |
+| openboxxx, rekordcraft, cdj-media | Young export.pdb + ANLZ writers | Check | Reference |
+| rbox | Reads and writes OneLibrary | GPL-3.0 | **Not usable** (copyleft) |
+| Beat This! (CPJKU, 2024) | State-of-the-art beat and downbeat tracking; ONNX/C++ ports | MIT (code and weights) | Beat grid for tracks with no DJ data |
+| madmom | Beat tracking (DBN) | Code BSD; models non-commercial; DBN patented | **Not usable** |
+| Essentia, libKeyFinder | Key detection | AGPL-3.0 / GPL-3.0 | **Not usable**; key detection needs a permissive method |
+
+## Why OneLibrary waits
+
+1. It is encrypted; writing it means using the shared key extracted from rekordbox.
+2. Using that key is a legal grey area. Interoperability exceptions exist in the EU and US, but this
+   needs a legal check before a public release.
+3. The format is new and still changing (renamed, dual export from 7.2.11, auto-sync from 7.3.0).
+4. The only complete open writer is GPL-3.0, which conflicts with PolyForm Shield.
+5. We have no newest player to test on; the XDJ-XZ only proves the Device Library.
+
+Until then the newest players can use one rekordbox export from the prepared drive.
+Explainer page: https://claude.ai/artifact/1ZFvFgcNVFQHyPAYEyNV1s
+
+## Phased plan
+
+Tracked in Jefecito under epic JEF-81E68F4C.
+
+| Phase | Ticket | What |
+| :--- | :--- | :--- |
+| 1 | JEF-44DC2427 | Repo skeleton, standards, CI, release; drive list with player support |
+| 2 | JEF-84A4746B | Read-only track scan with Serato and rekordbox data, per mode |
+| 3 | JEF-8A144678 | Write ANLZ files, checked against rekordcrate and pyrekordbox |
+| 4 | JEF-C734EB89 | Write export.pdb + exportExt.pdb; first test on the XDJ-XZ |
+| 5 | JEF-7DBB3882 | Own analysis (Beat This!, key, waveforms) for tracks with no DJ data |
+| 6 | JEF-EA535736 | Desktop app: progress, ready list, incremental updates, mode picker |
+| 7 | JEF-AD80A8DF | OneLibrary, experimental, after a legal check and hardware test |
+
+## Sources
+
+- crate-digger: https://github.com/Deep-Symmetry/crate-digger
+- rekordcrate: https://github.com/Holzhaus/rekordcrate
+- pyrekordbox PR #231: https://github.com/dylanljones/pyrekordbox/pull/231
+- rekordbox-pdb: https://github.com/fragmede/rekordbox-pdb
+- openboxxx: https://github.com/sparkly-quasar/openboxxx
+- rekordcraft: https://github.com/dan1luv/rekordcraft
+- cdj-media: https://github.com/johlrogge/cdj-media
+- rbox: https://github.com/leo-io/rbox
+- Beat This!: https://github.com/CPJKU/beat_this
+- OneLibrary encryption notes: https://gist.github.com/0xdevalias/b803476793b56f7c45e6361799168eb0
+- rekordbox OneLibrary FAQ: https://rekordbox.com/en/support/faq/onelibrary-7
+- rekordbox 7.3.0 notice: https://rekordbox.com/en/2026/12/important-notice-rekordbox-ver-7-3-0-automatically-sync-the-libraries-on-your-usb-storage-devices/
+- AlphaTheta USB notice: https://alphatheta.com/en/information/important-notice-for-customers-using-usb-devices-with-our-dj-equipment/
+- XDJ-XZ specifications: https://www.pioneerdj.com/en/product/all-in-one-system/xdj-xz/black/specifications/
+- OneLibrary export guide (file systems): https://cdn.rekordbox.com/files/20260317132052/OneLibrary-Compatible-USB-Device-Export-.pdf
