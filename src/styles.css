@@ -1,0 +1,21 @@
+:root { color-scheme: dark; --bg: #0F172A; --panel: #1E293B; --line: #334155; --ink: #F8FAFC; --mute: #94A3B8; --teal: #14B8A6; --amber: #F59E0B; --red: #F87171; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+.app { max-width: 1000px; margin: 0 auto; padding: 24px; display: grid; gap: 28px; }
+header { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; }
+header h1 { margin: 0; font-size: 26px; }
+header p { grid-column: 1 / -1; margin: 6px 0 0; color: var(--mute); }
+h2 { font-size: 17px; margin: 0 0 12px; }
+.row { display: flex; justify-content: space-between; align-items: center; }
+button { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--teal); border-color: var(--teal); color: #042f2e; font-weight: 600; }
+.drives, .modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.drive, .mode { display: grid; gap: 4px; text-align: left; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.drive.on, .mode.on { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
+.mode { cursor: pointer; }
+.mode input { justify-self: start; accent-color: var(--teal); }
+.muted { color: var(--mute); }
+.good { color: var(--teal); }
+.warn { color: var(--amber); }
+.bad { color: var(--red); }
