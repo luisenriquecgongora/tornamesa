@@ -6,6 +6,9 @@
 mod anlz;
 mod audio;
 mod drives;
+#[allow(dead_code)] // used by the export step; tested now
+mod pdb;
+mod pdb_defaults;
 mod rekordbox_xml;
 mod serato;
 mod tracks;
