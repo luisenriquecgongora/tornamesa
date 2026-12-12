@@ -45,6 +45,10 @@ flowchart LR
 - `rekordbox_xml.rs` reads rekordbox's XML export. Moved files are matched by file name and size.
   The encrypted `master.db` is never opened.
 - `tracks.rs` combines them per mode, in parallel, and builds the report. Nothing is written.
+- `anlz.rs` builds the player's analysis files (`ANLZ0000.DAT` / `.EXT`): path, beat grid (from Serato
+  grid markers or rekordbox tempos), hot cues and memory cues/loops with colours, and the waveform
+  sections once they are computed. It is not connected to a "Prepare" button yet: the export step
+  (phase 4) writes these files together with `export.pdb`.
 
 ## Where it is going
 

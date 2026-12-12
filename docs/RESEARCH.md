@@ -51,12 +51,34 @@ On the author's drive (December 2026) the scan found 1,023 of 9,634 files the XD
 - **rekordbox** is read from its XML export (File > Export Collection in xml format), its documented
   interchange format, rather than the encrypted `master.db`: no extracted key is needed.
 
+## Writing ANLZ files (phase 3)
+
+Tornamesa writes the analysis files itself (`src-tauri/src/anlz.rs`). rekordcrate can parse and
+serialise them, but its section types have private fields, so other code cannot build new ones;
+it is used only in tests.
+
+How the writer is checked:
+- **Byte-for-byte against rekordbox.** An opt-in test (`TORNAMESA_ANLZ_ORACLE=<folder>`) rebuilds every
+  section of real rekordbox files from their own data and requires identical bytes. On the author's
+  rekordbox library (December 2026): **15,868 files, 111,012 sections, no differences** (path, beat
+  grid, the five waveform sections, empty cue lists, file header). rekordcrate's demo export also matches.
+- **Cue entries** (`PCPT`, `PCP2`) could not be compared that way: rekordbox 6 keeps cues in its
+  database and only writes them into ANLZ files on a USB export. Their layout follows Deep Symmetry's
+  notes; rekordcrate must parse our loops and grids. Sources disagree on one value: a single cue
+  point's type byte is 1 in Deep Symmetry, pyrekordbox and Mixxx, and 0 in rekordcrate. Tornamesa
+  writes 1. The first XDJ-XZ test (phase 4) settles it.
+- Real files differ from the notes in places, and the real files win: the waveform header constant is
+  `00010000` (notes: `00100000`) and the beat grid's second header value is `00080000`.
+- Serato hot cue colours are mapped to the nearest of rekordbox's 62 hot cue palette colours.
+- Not written yet: waveforms (need audio decoding, next), the VBR seek index (`PVBR`), the extended beat
+  grid (`PQT2`), song structure (`PSSI`) and the `.2EX` 3-band waveforms.
+
 ## Existing open-source work and licences
 
 | Project | What it does | Licence | Use in Tornamesa |
 | :--- | :--- | :--- | :--- |
 | crate-digger (Java) | Kaitai specs for PDB and ANLZ | EPL-2.0 / MPL-2.0 / LGPL-3.0 | Format reference |
-| rekordcrate (Rust) | Parses PDB and ANLZ | MPL-2.0 | Library or test oracle for our output |
+| rekordcrate (Rust) | Parses PDB and ANLZ | MPL-2.0 | Test-only dependency: must read what we write |
 | pyrekordbox (Python) | Reads PDB, ANLZ, rekordbox master.db; PDB writing proposed (PR #231) | MIT | Test oracle; reading the rekordbox library |
 | rekordbox-pdb / -rs | Read and write export.pdb | Not stated; check before use | Reference only until licensed |
 | openboxxx, rekordcraft, cdj-media | Young export.pdb + ANLZ writers | Check | Reference |
