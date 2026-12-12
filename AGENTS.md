@@ -53,6 +53,8 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 | `src-tauri/src/rekordbox_xml.rs` | rekordbox XML export: grids, cues, playlists. |
 | `src-tauri/src/anlz.rs` | Writes ANLZ analysis files; grid and cue conversion. |
 | `src-tauri/src/waveform.rs` | Decodes audio and computes the players' waveforms. |
+| `src-tauri/src/pdb.rs` | Writes export.pdb / exportExt.pdb (defaults in `pdb_defaults.rs`, generated). |
+| `src-tauri/src/export.rs` | "Prepare": writes the drive's `PIONEER` folder; preview by default. |
 | `src-tauri/src/tracks.rs` | The read-only scan: sources per mode, playlists, report. |
 | `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--scan`, `--version`). |
 | `tests/` | Node test runner specs for the UI logic. |
@@ -73,6 +75,8 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 - `tauri::generate_context!` needs `dist/` to exist: run `npm run build` once before `cargo test`.
 - ANLZ layout changes must keep the byte-for-byte oracle passing:
   `TORNAMESA_ANLZ_ORACLE=<folder of rekordbox ANLZ files> cargo test rebuilt_sections -- --nocapture`.
+- Tests that write must use a throwaway folder containing `_Serato_`, so it is taken as the drive root;
+  otherwise the root is the volume (`C:\`). `export::prepare` refuses the system drive anyway.
 - Node's type stripping keeps `import { type X }` as a runtime import: use `import type { X }` in
   modules the tests load.
 

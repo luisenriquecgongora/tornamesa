@@ -22,7 +22,10 @@ Early. Tornamesa lists your drives, and scans a music folder (read-only) to show
 - which files the XDJ-XZ cannot play (for example 32-bit float WAV);
 - the playlists that will be on the drive (Serato crates, rekordbox playlists, folders).
 
-Writing the player files comes next; see [the plan](docs/RESEARCH.md#phased-plan).
+It can also **prepare** the drive from the command line: it writes the `PIONEER` folder players read
+(track database, playlists, beat grids, cues and waveforms). Tracks with no Serato or rekordbox grid
+play, but have no beat grid until Tornamesa's own beat analysis lands; see
+[the plan](docs/RESEARCH.md#phased-plan).
 
 ## Three ways to prepare a drive
 
@@ -52,6 +55,10 @@ tornamesa --drives                          list drives and which players can re
 tornamesa --scan F:\Music                    read-only scan, Mixed mode
 tornamesa --scan F:\Music --mode serato      only Serato data (or --mode auto: none)
 tornamesa --scan F:\Music --rekordbox-xml rekordbox.xml --json
+tornamesa --prepare F:\Music                 preview: what would be written (writes nothing)
+tornamesa --prepare F:\Music --limit 50      preview the first 50 tracks only
+tornamesa --prepare F:\Music --write         write F:\PIONEER (never touches music files)
+tornamesa --prepare F:\Music --write --replace   replace an existing export
 tornamesa --version
 ```
 

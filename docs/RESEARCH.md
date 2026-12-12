@@ -99,6 +99,27 @@ So the shape is very close and the colours are close, not identical. The 1200-co
 (`PWV4`) reuses these values; its first two bytes are not understood publicly and are an estimate.
 Waveforms only affect what the screen shows, never playback, cues or sync.
 
+## Writing export.pdb (phase 4)
+
+`src-tauri/src/pdb.rs` writes the track database from Deep Symmetry's notes and rekordbox's own files:
+- **Pages:** 4096 bytes. Each table starts with an index page (flags `0x64`), then data pages (flags
+  `0x24`) holding rows from the front and a row index from the back, in groups of 16 offsets plus a
+  presence mask. Rows are 4-byte aligned; rekordbox leaves 52 spare bytes after every track row.
+- **Row counts** at page offset `0x18` are one 24-bit value: offsets used (low 13 bits) and rows present
+  (high 11 bits). `index_shift` in track, artist and album rows is the row's position on its page × 0x20.
+- **Defaults:** colour labels, browse-menu columns, menu tables 17–19 and the My Tag categories of
+  `exportExt.pdb` are copied byte for byte from an empty rekordbox 6 export (rekordcrate's MPL-2.0 test
+  data) into `pdb_defaults.rs`.
+- **Checks:** with no music, the files equal rekordbox's empty export page for page, apart from fields
+  that only record rekordbox's own editing history (sequence numbers, spare-page pointers).
+  rekordcrate reads back tracks spread over several pages, artists with accents, albums, keys,
+  playlists and entries.
+- **Unknowns written as rekordbox does:** the track row's bitmask `0x000c0700`, the constant at
+  `0x18`, the strings "3" and "ON" (hot cue autoload). The value at `0x14` looks like a hash in rekordbox
+  files; Tornamesa writes a hash of the path. Artwork is not written yet.
+- **Speed:** preparing takes about 0.13 s per track on an 8-core laptop (decoding for waveforms
+  dominates), so about 20 minutes for 9,600 tracks.
+
 ## Existing open-source work and licences
 
 | Project | What it does | Licence | Use in Tornamesa |

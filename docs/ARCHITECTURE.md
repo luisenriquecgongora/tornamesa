@@ -19,7 +19,7 @@ files a Pioneer player needs to play that drive with no laptop. Music files are 
 ```mermaid
 flowchart LR
     user["You: drive, mode,<br/>music folder"]:::input --> ui["React UI<br/>App.tsx · ScanResults.tsx"]:::ours
-    cli["CLI<br/>--drives · --scan"]:::input --> main
+    cli["CLI<br/>--drives · --scan · --prepare"]:::input --> main
     ui -- "invoke('scan')<br/>progress events" --> main["Tauri backend<br/>main.rs"]:::ours
     main --> scan["tracks.rs<br/>walk folder, choose sources by mode"]:::ours
     music["Music files<br/>read only"]:::input --> audio["audio.rs<br/>can the XDJ-XZ play it?"]:::gate
@@ -28,6 +28,12 @@ flowchart LR
     rbx["rekordbox XML export<br/>(optional)"]:::input --> rb["rekordbox_xml.rs<br/>grid · cues · playlists"]:::ours
     audio & tags & rb --> scan
     scan --> report["Scan report<br/>ready / needs analysis /<br/>won't play · playlists"]:::output
+    main --> prep["export.rs<br/>Prepare: per track, in parallel"]:::ours
+    music --> wave["waveform.rs<br/>decode · measure"]:::ours
+    audio & tags & rb & wave --> prep
+    prep --> anlzw["anlz.rs<br/>ANLZ0000.DAT / .EXT"]:::ours
+    prep --> pdbw["pdb.rs<br/>export.pdb · exportExt.pdb"]:::ours
+    anlzw & pdbw --> drive["Drive: PIONEER/ only"]:::output
     classDef ours fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef input fill:#ede9fe,stroke:#7c3aed,color:#3b0764
     classDef gate fill:#fef9c3,stroke:#ca8a04,color:#713f12
@@ -48,8 +54,16 @@ flowchart LR
 - `anlz.rs` builds the player's analysis files (`ANLZ0000.DAT` / `.EXT`): path, beat grid (from Serato
   grid markers or rekordbox tempos), hot cues and memory cues/loops with colours, and the waveform
   sections. `waveform.rs` computes those: it decodes a track (symphonia), measures it 150 times a second
-  and encodes the values with a scaling fitted to rekordbox's own waveforms. Neither is connected to a "Prepare" button yet: the export step
-  (phase 4) writes these files together with `export.pdb`.
+  and encodes the values with a scaling fitted to rekordbox's own waveforms.
+- `pdb.rs` writes the track database: 4096-byte DeviceSQL pages with tracks, artists, albums, genres,
+  keys, playlists and their entries, plus the default rows every rekordbox export has (colours, browse
+  menu, My Tag categories, in `pdb_defaults.rs`).
+- `export.rs` is "Prepare": for every playable track it decodes the audio, takes the grid and cues from
+  the mode's source, writes the track's analysis folder, then writes the database with one playlist
+  folder per source (Serato crates, rekordbox, Folders). Without `--write` it is a preview that writes
+  nothing. It writes only under `PIONEER/`, through temporary names, never deletes, refuses the
+  computer's own drive, and needs `--replace` to replace an existing export. CLI only for now; the app
+  screen comes in phase 6.
 
 ## Where it is going
 
