@@ -14,26 +14,37 @@ files a Pioneer player needs to play that drive with no laptop. Music files are 
 | Grey | External systems we do not own | `classDef external fill:#f3f4f6,stroke:#6b7280,color:#374151` |
 | Dashed | Planned, not built yet | `stroke-dasharray: 5 5` |
 
-## Parts today (v0.1)
+## Parts today
 
 ```mermaid
 flowchart LR
-    user["You: pick a drive<br/>and a mode"]:::input --> ui["React UI<br/>src/App.tsx"]:::ours
-    cli["CLI<br/>tornamesa --drives"]:::input --> rs
-    ui -- "invoke('drives')" --> rs["Tauri backend<br/>src-tauri/src/main.rs"]:::ours
-    rs -- "sysinfo disk list" --> os["Operating system"]:::external
-    rs --> pure["drives.rs<br/>file system → player support"]:::gate
-    pure --> list["Drive list<br/>readable by which players"]:::output
+    user["You: drive, mode,<br/>music folder"]:::input --> ui["React UI<br/>App.tsx · ScanResults.tsx"]:::ours
+    cli["CLI<br/>--drives · --scan"]:::input --> main
+    ui -- "invoke('scan')<br/>progress events" --> main["Tauri backend<br/>main.rs"]:::ours
+    main --> scan["tracks.rs<br/>walk folder, choose sources by mode"]:::ours
+    music["Music files<br/>read only"]:::input --> audio["audio.rs<br/>can the XDJ-XZ play it?"]:::gate
+    music --> tags["serato.rs<br/>Markers2 · BeatGrid · Autotags"]:::ours
+    sdb["_Serato_<br/>database V2 · crates"]:::input --> tags
+    rbx["rekordbox XML export<br/>(optional)"]:::input --> rb["rekordbox_xml.rs<br/>grid · cues · playlists"]:::ours
+    audio & tags & rb --> scan
+    scan --> report["Scan report<br/>ready / needs analysis /<br/>won't play · playlists"]:::output
     classDef ours fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef input fill:#ede9fe,stroke:#7c3aed,color:#3b0764
     classDef gate fill:#fef9c3,stroke:#ca8a04,color:#713f12
     classDef output fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef external fill:#f3f4f6,stroke:#6b7280,color:#374151
 ```
 
 - `drives.rs` decides which players can read a file system: FAT32 every player, exFAT newer players
   only (CDJ-3000 and later, XDJ-XZ), HFS+ most players, NTFS none.
-- `src/drives.ts` holds the matching UI text, the three preparation modes and the drive order.
+- `audio.rs` reads only file headers: WAV `fmt `, AIFF `COMM`, FLAC STREAMINFO and the MP4 sample
+  description. The XDJ-XZ plays MP3, AAC, and WAV/AIFF/FLAC at 16 or 24 bit and 44.1 or 48 kHz; it
+  does not play ALAC or 32-bit float WAV.
+- `serato.rs` reads the drive's `_Serato_/database V2` (BPM, key), its crates, and the GEOB frames
+  Serato writes into each file's ID3 tag (MP3, and the `id3 ` chunk of WAV/AIFF). M4A and FLAC tags
+  are not read yet, so their Serato cues are not carried over.
+- `rekordbox_xml.rs` reads rekordbox's XML export. Moved files are matched by file name and size.
+  The encrypted `master.db` is never opened.
+- `tracks.rs` combines them per mode, in parallel, and builds the report. Nothing is written.
 
 ## Where it is going
 
