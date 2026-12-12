@@ -19,3 +19,23 @@ button.primary { background: var(--teal); border-color: var(--teal); color: #042
 .good { color: var(--teal); }
 .warn { color: var(--amber); }
 .bad { color: var(--red); }
+.form { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); max-width: 640px; }
+.form label { display: grid; gap: 4px; color: var(--mute); }
+input:not([type=radio]) { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font: inherit; }
+.form button { justify-self: start; }
+progress { width: 100%; max-width: 640px; margin-top: 12px; accent-color: var(--teal); }
+.results { margin-top: 18px; display: grid; gap: 8px; }
+.results h3 { font-size: 15px; margin: 14px 0 2px; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.figures div { background: var(--panel); border-radius: 10px; padding: 12px 14px; display: grid; }
+.figures b { font-size: 28px; line-height: 1.1; }
+.figures span { color: var(--mute); }
+.bar { display: grid; grid-template-columns: 110px minmax(0, 1fr) 70px; gap: 10px; align-items: center; }
+.bar b { text-align: right; }
+.track { background: var(--panel); height: 12px; border-radius: 6px; overflow: hidden; }
+.track i { display: block; height: 100%; }
+.track i.teal { background: var(--teal); } .track i.blue { background: #60A5FA; } .track i.amber { background: var(--amber); } .track i.grey { background: var(--line); }
+.reasons { margin: 0; padding-left: 18px; }
+.files { max-height: 260px; overflow: auto; font-size: 13px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); }

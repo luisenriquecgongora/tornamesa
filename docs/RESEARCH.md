@@ -35,6 +35,22 @@ flowchart TD
 - File systems: FAT32 (all players), exFAT (CDJ-3000, CDJ-3000X, XDJ-XZ, XDJ-RX3, XDJ-AZ, OPUS-QUAD,
   OMNIS-DUO), HFS+ (most). NTFS is not read.
 
+## What the XDJ-XZ plays
+
+MP3, AAC, WAV, AIFF and FLAC (FLAC from firmware 1.10); WAV, AIFF and FLAC at 16 or 24 bit and 44.1 or
+48 kHz. ALAC is not supported. Some players reject WAV files with a WAVE_FORMAT_EXTENSIBLE header.
+On the author's drive (December 2026) the scan found 1,023 of 9,634 files the XDJ-XZ cannot play,
+972 of them 32-bit float WAVs, mostly production samples.
+
+## Reading what Serato and rekordbox already know
+
+- **Serato** keeps BPM and key in `_Serato_/database V2` on each drive, crates in
+  `_Serato_/Subcrates/*.crate`, and cue points, loops and the beat grid in each file's tags
+  ("Serato Markers2" is base64 inside a GEOB frame; "Serato BeatGrid" is binary). Layout from
+  Holzhaus/serato-tags (MIT).
+- **rekordbox** is read from its XML export (File > Export Collection in xml format), its documented
+  interchange format, rather than the encrypted `master.db`: no extracted key is needed.
+
 ## Existing open-source work and licences
 
 | Project | What it does | Licence | Use in Tornamesa |
@@ -45,6 +61,8 @@ flowchart TD
 | rekordbox-pdb / -rs | Read and write export.pdb | Not stated; check before use | Reference only until licensed |
 | openboxxx, rekordcraft, cdj-media | Young export.pdb + ANLZ writers | Check | Reference |
 | rbox | Reads and writes OneLibrary | GPL-3.0 | **Not usable** (copyleft) |
+| serato-tags (Holzhaus) | Serato tag layouts (Markers2, BeatGrid, Autotags) | MIT | Format reference |
+| id3, walkdir, quick-xml, base64, rayon (Rust crates) | ID3 tags, folder walk, XML, base64, parallel scan | MIT / MIT-Apache / Unlicense-MIT | Used in phase 2 |
 | Beat This! (CPJKU, 2024) | State-of-the-art beat and downbeat tracking; ONNX/C++ ports | MIT (code and weights) | Beat grid for tracks with no DJ data |
 | madmom | Beat tracking (DBN) | Code BSD; models non-commercial; DBN patented | **Not usable** |
 | Essentia, libKeyFinder | Key detection | AGPL-3.0 / GPL-3.0 | **Not usable**; key detection needs a permissive method |

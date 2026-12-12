@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { listDrives } from "./api";
+import { listDrives, onScanProgress, scanFolder } from "./api";
+import { defaultFolder, type Report } from "./scan";
+import { ScanResults } from "./ScanResults";
 import { MODES, SUPPORT, sortDrives, type Drive, type Mode } from "./drives";
 import { formatBytes } from "./format";
 import { DeckLogo } from "./Logo";
@@ -9,6 +11,26 @@ export default function App() {
   const [error, setError] = useState("");
   const [picked, setPicked] = useState<string>("");
   const [mode, setMode] = useState<Mode>("mixed");
+  const [folder, setFolder] = useState("");
+  const [rbXml, setRbXml] = useState("");
+  const [busy, setBusy] = useState<[number, number] | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
+
+  useEffect(() => { if (picked) setFolder(defaultFolder(picked)); }, [picked]);
+  useEffect(() => {
+    const off = onScanProgress((done, total) => setBusy([done, total]));
+    return () => { off.then((f) => f()); };
+  }, []);
+
+  const scan = () => {
+    setError("");
+    setReport(null);
+    setBusy([0, 0]);
+    scanFolder(folder, mode, mode === "mixed" ? rbXml : "")
+      .then(setReport)
+      .catch((e) => setError(String(e)))
+      .finally(() => setBusy(null));
+  };
 
   const refresh = () => {
     setError("");
@@ -64,9 +86,19 @@ export default function App() {
       </section>
 
       <section>
-        <h2>3. Prepare</h2>
-        <p className="muted">Coming in the next versions: scan the tracks on {picked || "the drive"}, then write the PIONEER folder. Your music files are never moved, copied or changed.</p>
-        <button className="primary" disabled>Prepare {picked}</button>
+        <h2>3. Scan the tracks</h2>
+        <div className="form">
+          <label>Music folder<input id="folder" value={folder} onChange={(e) => setFolder(e.target.value)} /></label>
+          {mode === "mixed" && (
+            <label>rekordbox XML (optional)
+              <input id="rbxml" placeholder="rekordbox: File > Export Collection in xml format" value={rbXml} onChange={(e) => setRbXml(e.target.value)} />
+            </label>
+          )}
+          <button className="primary" disabled={!folder || !!busy} onClick={scan}>{busy ? "Scanning…" : "Scan"}</button>
+        </div>
+        {busy && busy[1] > 0 && <progress value={busy[0]} max={busy[1]} />}
+        <p className="muted">Read-only: nothing on the drive changes. Writing the PIONEER folder comes in the next versions.</p>
+        {report && <ScanResults r={report} />}
       </section>
     </div>
   );

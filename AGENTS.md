@@ -39,15 +39,20 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 - `python scripts/verify.py` passes (frontend build, typecheck and tests; `cargo test`;
   secret scan when gitleaks is installed). Narrow with `--only frontend|rust|secrets`.
 - Behaviour changes come with a test. Pure logic lives in plain modules
-  (`src/drives.ts`, `src/format.ts`, `src-tauri/src/drives.rs`) so it can be tested.
+  (`src/drives.ts`, `src/scan.ts`, `src-tauri/src/tracks.rs`) so it can be tested.
 
 ### 6. Repository map
 | Path | What lives there |
 | :--- | :--- |
 | `src/` | React + Vite + TypeScript UI (drive picker, preparation modes). |
 | `src/drives.ts` | Pure UI logic: player support labels, modes, drive order. |
+| `src/scan.ts` | Scan report types and display helpers. |
 | `src-tauri/src/drives.rs` | Which file systems Pioneer players read; drive descriptions. |
-| `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--version`). |
+| `src-tauri/src/audio.rs` | Which files a player can play, from their headers. |
+| `src-tauri/src/serato.rs` | Serato library, crates and file-tag cues/grids (read-only). |
+| `src-tauri/src/rekordbox_xml.rs` | rekordbox XML export: grids, cues, playlists. |
+| `src-tauri/src/tracks.rs` | The read-only scan: sources per mode, playlists, report. |
+| `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--scan`, `--version`). |
 | `tests/` | Node test runner specs for the UI logic. |
 | `docs/ARCHITECTURE.md` | Colored diagrams of parts and data flow. |
 | `docs/RESEARCH.md` | Pioneer USB formats, players, libraries, licences and the phased plan. |
@@ -64,6 +69,8 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
   differ only by case (`Drives.tsx` vs `drives.ts`).
 - Tauri command arguments are camelCase in the UI and snake_case in Rust.
 - `tauri::generate_context!` needs `dist/` to exist: run `npm run build` once before `cargo test`.
+- Node's type stripping keeps `import { type X }` as a runtime import: use `import type { X }` in
+  modules the tests load.
 
 ### 9. Never
 - Never read, print or commit `.env` files, keys or tokens.

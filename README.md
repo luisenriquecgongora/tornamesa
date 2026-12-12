@@ -17,7 +17,11 @@ flowchart LR
 
 ## Status
 
-Early. Version 0.1 lists your drives and tells you which Pioneer players can read each one.
+Early. Tornamesa lists your drives, and scans a music folder (read-only) to show:
+- which tracks already have a beat grid and cue points from Serato or rekordbox, and which need analysis;
+- which files the XDJ-XZ cannot play (for example 32-bit float WAV);
+- the playlists that will be on the drive (Serato crates, rekordbox playlists, folders).
+
 Writing the player files comes next; see [the plan](docs/RESEARCH.md#phased-plan).
 
 ## Three ways to prepare a drive
@@ -44,7 +48,10 @@ those players. Why: [docs/RESEARCH.md](docs/RESEARCH.md#why-onelibrary-waits).
 ## Command line
 
 ```
-tornamesa --drives     list drives and which players can read them
+tornamesa --drives                          list drives and which players can read them
+tornamesa --scan F:\Music                    read-only scan, Mixed mode
+tornamesa --scan F:\Music --mode serato      only Serato data (or --mode auto: none)
+tornamesa --scan F:\Music --rekordbox-xml rekordbox.xml --json
 tornamesa --version
 ```
 

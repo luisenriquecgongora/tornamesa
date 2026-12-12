@@ -1,12 +1,17 @@
 // Tornamesa: get a music drive ready for Pioneer DJ players with no laptop.
-// Read-only so far: it lists drives and whether players can read them.
+// Read-only so far: it lists drives, and scans a music folder for what the player files will need.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audio;
 mod drives;
+mod rekordbox_xml;
+mod serato;
+mod tracks;
 
 use drives::{player_support, Drive};
 use std::path::Path;
 use sysinfo::Disks;
+use tauri::Emitter;
 
 fn list_drives() -> Result<Vec<Drive>, String> {
     let disks = Disks::new_with_refreshed_list().map_err(|e| format!("could not list drives: {e}"))?;
@@ -36,6 +41,55 @@ fn drives() -> Result<Vec<Drive>, String> {
     list_drives()
 }
 
+#[derive(Clone, serde::Serialize)]
+struct ScanProgress {
+    done: usize,
+    total: usize,
+}
+
+/// Async so the scan runs off the UI thread; progress arrives as "scan-progress" events.
+#[tauri::command]
+async fn scan(app: tauri::AppHandle, folder: String, mode: String, rekordbox_xml: Option<String>) -> Result<tracks::Report, String> {
+    let opts = tracks::Options {
+        folder: folder.into(),
+        mode: mode.parse()?,
+        rekordbox_xml: rekordbox_xml.filter(|s| !s.trim().is_empty()).map(Into::into),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        tracks::scan(&opts, &|done, total| {
+            let _ = app.emit("scan-progress", ScanProgress { done, total });
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Value after a flag: `--mode auto`.
+fn flag_value(args: &[String], flag: &str) -> Option<String> {
+    args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned()
+}
+
+fn cli_scan(args: &[String]) -> Result<(), String> {
+    let folder = flag_value(args, "--scan").ok_or("usage: tornamesa --scan <folder> [--mode mixed|serato|auto] [--rekordbox-xml <file>] [--json]")?;
+    let opts = tracks::Options {
+        folder: folder.into(),
+        mode: flag_value(args, "--mode").unwrap_or_else(|| "mixed".into()).parse()?,
+        rekordbox_xml: flag_value(args, "--rekordbox-xml").map(Into::into),
+    };
+    let report = tracks::scan(&opts, &|done, total| {
+        if done % 1000 == 0 || done == total {
+            eprint!("\r{done}/{total} files");
+        }
+    })?;
+    eprintln!();
+    if args.iter().any(|a| a == "--json") {
+        println!("{}", serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?);
+    } else {
+        print!("{}", tracks::summary(&report));
+    }
+    Ok(())
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--drives") {
@@ -48,12 +102,19 @@ fn main() {
         }
         return;
     }
+    if args.iter().any(|a| a == "--scan") {
+        if let Err(e) = cli_scan(&args) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.iter().any(|a| a == "--version") {
         println!("tornamesa {}", env!("CARGO_PKG_VERSION"));
         return;
     }
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![drives])
+        .invoke_handler(tauri::generate_handler![drives, scan])
         .run(tauri::generate_context!())
         .expect("error while running Tornamesa");
 }
