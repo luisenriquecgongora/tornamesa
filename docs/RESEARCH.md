@@ -70,8 +70,34 @@ How the writer is checked:
 - Real files differ from the notes in places, and the real files win: the waveform header constant is
   `00010000` (notes: `00100000`) and the beat grid's second header value is `00080000`.
 - Serato hot cue colours are mapped to the nearest of rekordbox's 62 hot cue palette colours.
-- Not written yet: waveforms (need audio decoding, next), the VBR seek index (`PVBR`), the extended beat
-  grid (`PQT2`), song structure (`PSSI`) and the `.2EX` 3-band waveforms.
+- Not written yet: the VBR seek index (`PVBR`), the extended beat grid (`PQT2`), song structure (`PSSI`)
+  and the `.2EX` 3-band waveforms.
+
+## Computing waveforms
+
+Players need waveforms Tornamesa has to compute itself (`src-tauri/src/waveform.rs`):
+1. **Decode** the track with symphonia (MPL-2.0; MP3, AAC/M4A, WAV, AIFF, FLAC) and mix to mono.
+2. **Measure** 150 slices a second: peak level, and the energy in three bands (below 200 Hz, 200 Hz to
+   2.5 kHz, above 2.5 kHz) from simple filters.
+3. **Encode** for each section: blue waveforms (height + whiteness), colour detail (height + red/green/blue)
+   and the 400-, 100- and 1200-column previews.
+
+No public source says how rekordbox scales these numbers, so the scaling is **fitted to rekordbox**: an
+opt-in test (`TORNAMESA_WAVE_ORACLE` = rekordbox's analysis folder, `TORNAMESA_WAVE_MUSIC` = the music)
+decodes tracks rekordbox already analysed and fits each value. On 20 tracks (December 2026), mean error
+against rekordbox, with "always guess rekordbox's average" in brackets:
+
+| Value | Range | Error | Constant guess |
+| :--- | :--- | :--- | :--- |
+| Height (peak²) | 0–31 | 1.2 | 7.3 |
+| Whiteness (share of highs) | 0–7 | 1.2 | 1.8 |
+| Red (lows vs the strongest band) | 0–7 | 0.8 | 2.6 |
+| Green (mids vs the strongest band) | 0–7 | 0.6 | 1.4 |
+| Blue (highs vs the strongest band) | 0–7 | 0.7 | 1.9 |
+
+So the shape is very close and the colours are close, not identical. The 1200-column colour preview
+(`PWV4`) reuses these values; its first two bytes are not understood publicly and are an estimate.
+Waveforms only affect what the screen shows, never playback, cues or sync.
 
 ## Existing open-source work and licences
 
@@ -79,6 +105,7 @@ How the writer is checked:
 | :--- | :--- | :--- | :--- |
 | crate-digger (Java) | Kaitai specs for PDB and ANLZ | EPL-2.0 / MPL-2.0 / LGPL-3.0 | Format reference |
 | rekordcrate (Rust) | Parses PDB and ANLZ | MPL-2.0 | Test-only dependency: must read what we write |
+| symphonia 0.5 (Rust) | Pure-Rust audio decoding | MPL-2.0 | Dependency: decodes tracks for waveforms |
 | pyrekordbox (Python) | Reads PDB, ANLZ, rekordbox master.db; PDB writing proposed (PR #231) | MIT | Test oracle; reading the rekordbox library |
 | rekordbox-pdb / -rs | Read and write export.pdb | Not stated; check before use | Reference only until licensed |
 | openboxxx, rekordcraft, cdj-media | Young export.pdb + ANLZ writers | Check | Reference |

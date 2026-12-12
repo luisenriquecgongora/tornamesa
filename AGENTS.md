@@ -52,6 +52,7 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 | `src-tauri/src/serato.rs` | Serato library, crates and file-tag cues/grids (read-only). |
 | `src-tauri/src/rekordbox_xml.rs` | rekordbox XML export: grids, cues, playlists. |
 | `src-tauri/src/anlz.rs` | Writes ANLZ analysis files; grid and cue conversion. |
+| `src-tauri/src/waveform.rs` | Decodes audio and computes the players' waveforms. |
 | `src-tauri/src/tracks.rs` | The read-only scan: sources per mode, playlists, report. |
 | `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--scan`, `--version`). |
 | `tests/` | Node test runner specs for the UI logic. |

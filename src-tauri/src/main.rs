@@ -9,6 +9,8 @@ mod drives;
 mod rekordbox_xml;
 mod serato;
 mod tracks;
+#[allow(dead_code)] // used by the export step (phase 4); tested now
+mod waveform;
 
 use drives::{player_support, Drive};
 use std::path::Path;

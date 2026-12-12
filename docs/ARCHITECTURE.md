@@ -47,7 +47,8 @@ flowchart LR
 - `tracks.rs` combines them per mode, in parallel, and builds the report. Nothing is written.
 - `anlz.rs` builds the player's analysis files (`ANLZ0000.DAT` / `.EXT`): path, beat grid (from Serato
   grid markers or rekordbox tempos), hot cues and memory cues/loops with colours, and the waveform
-  sections once they are computed. It is not connected to a "Prepare" button yet: the export step
+  sections. `waveform.rs` computes those: it decodes a track (symphonia), measures it 150 times a second
+  and encodes the values with a scaling fitted to rekordbox's own waveforms. Neither is connected to a "Prepare" button yet: the export step
   (phase 4) writes these files together with `export.pdb`.
 
 ## Where it is going
