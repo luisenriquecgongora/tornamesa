@@ -1,0 +1,89 @@
+name: Release Tornamesa
+
+# Builds the Windows and macOS installers for a v* tag, attaches them to the
+# GitHub Release, then copies one installer per platform to the shared R2 bucket.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: 'windows-latest'
+            args: ''
+          - platform: 'macos-latest'
+            args: '--target universal-apple-darwin'
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Install JavaScript dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the installers and create the release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Tornamesa v__VERSION__'
+          releaseBody: 'Download Tornamesa for Windows (setup .exe) or macOS (.dmg) from the assets below.'
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
+
+  # Copies the main installer per platform from the GitHub Release to the shared
+  # luisenrique-releases R2 bucket (tornamesa/vX.Y.Z and tornamesa/latest), keeping the newest 3.
+  publish-r2:
+    name: Publish to Cloudflare R2
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install publish dependencies
+        run: pip install boto3 packaging
+
+      - name: Test release scripts
+        run: python -m unittest scripts/test_prune_r2_releases.py scripts/test_publish_release_to_r2.py
+
+      - name: Download the release installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ github.ref_name }}" --repo "${{ github.repository }}" --dir release-assets --pattern '*_x64-setup.exe' --pattern '*_universal.dmg'
+
+      - name: Publish to R2 (keeps the newest 3 releases)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME || 'luisenrique-releases' }}
+          R2_CUSTOM_DOMAIN: ${{ secrets.R2_CUSTOM_DOMAIN || 'https://pub-fb9de4da4f48439ebb34b3795d05ab11.r2.dev' }}
+        run: python scripts/publish_release_to_r2.py --version "${{ github.ref_name }}" --assets-dir release-assets
