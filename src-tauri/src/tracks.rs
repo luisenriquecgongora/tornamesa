@@ -198,6 +198,20 @@ pub fn folder_playlist(folder: &Path, file: &Path) -> String {
     }
 }
 
+/// Every audio file under a folder, skipping system folders and Tornamesa's own output, sorted.
+pub fn list_files(folder: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = walkdir::WalkDir::new(folder)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|e| e.depth() == 0 || !(e.file_type().is_dir() && skipped(&e.file_name().to_string_lossy())))
+        .flatten()
+        .filter(|e| e.file_type().is_file() && audio::is_audio(e.path()))
+        .map(|e| e.into_path())
+        .collect();
+    files.sort();
+    files
+}
+
 struct FileResult {
     key: String,
     rel: String,
@@ -219,14 +233,7 @@ pub fn scan(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<
         return Err(format!("{} is not a folder", folder.display()));
     }
     let root = drive_root(folder);
-    let files: Vec<PathBuf> = walkdir::WalkDir::new(folder)
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| e.depth() == 0 || !(e.file_type().is_dir() && skipped(&e.file_name().to_string_lossy())))
-        .flatten()
-        .filter(|e| e.file_type().is_file() && audio::is_audio(e.path()))
-        .map(|e| e.into_path())
-        .collect();
+    let files = list_files(folder);
     let total = files.len();
     progress(0, total);
 
