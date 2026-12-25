@@ -56,8 +56,18 @@ const DECK_JOBS: [(&str, Need); 37] = [
     ("keyLock", Need::Button),
     ("quantize", Need::Button),
 ];
-const DESK_JOBS: [(&str, Need); 5] =
-    [("browse", Need::Wheel), ("crossfader", Need::Slider), ("master", Need::Slider), ("phonesVolume", Need::Slider), ("phonesMix", Need::Slider)];
+const DESK_JOBS: [(&str, Need); 14] = [
+    ("browse", Need::Wheel), ("crossfader", Need::Slider), ("master", Need::Slider), ("phonesVolume", Need::Slider), ("phonesMix", Need::Slider),
+    ("sampler", Need::Slider),
+    ("pad1", Need::Button),
+    ("pad2", Need::Button),
+    ("pad3", Need::Button),
+    ("pad4", Need::Button),
+    ("pad5", Need::Button),
+    ("pad6", Need::Button),
+    ("pad7", Need::Button),
+    ("pad8", Need::Button),
+];
 
 /// "1.play" is play on the second deck; "crossfader" belongs to no deck.
 fn job(id: &str) -> Option<(Option<usize>, &'static str, Need)> {
@@ -305,6 +315,9 @@ fn act(app: &tauri::AppHandle, s: Option<&Session>, jogs: &mut [Jog; DECKS], id:
     let Some(s) = s else { return };
     // A refused command means the sound card is gone, which the window already shows.
     let Some(deck) = deck else {
+        if let (Some(n), Event::Press(true)) = (name.strip_prefix("pad").and_then(|n| n.parse::<usize>().ok()), event) {
+            let _ = s.hit(n - 1);
+        }
         if let Event::Value(v) = event {
             let v = if name == "crossfader" { v * 2.0 - 1.0 } else { v };
             if let Ok(a) = serde_json::from_value::<MixerAction>(json!({ "do": name, "value": v })) {
@@ -434,7 +447,7 @@ mod tests {
         assert_eq!(serde_json::to_value(desk).unwrap()["low"], -0.5);
         assert_eq!((lit_now(Some(&s), "0.vocals"), lit_now(Some(&s), "0.play"), lit_now(Some(&s), "crossfader")), (Some(false), Some(false), None));
         for (name, need) in DESK_JOBS {
-            assert!(need == Need::Wheel || serde_json::from_value::<MixerAction>(json!({ "do": name, "value": 0.5 })).is_ok(), "{name}");
+            assert!(need != Need::Slider || serde_json::from_value::<MixerAction>(json!({ "do": name, "value": 0.5 })).is_ok(), "{name}");
         }
     }
 }

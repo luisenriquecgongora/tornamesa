@@ -2,7 +2,7 @@
 import type { PlaylistKind } from "./scan";
 
 export interface Card { id: string; name: string }
-export interface Song { path: string; title: string; artist: string; bpm: number | null; key: string | null; length: number | null }
+export interface Song { path: string; title: string; artist: string; bpm: number | null; key: string | null; length: number | null; genre?: string; year?: number | null; added?: number | null }
 export interface SongList { name: string; kind: PlaylistKind; songs: number[] }
 export interface Library { songs: Song[]; lists: SongList[] }
 export interface HotCue { index: number; seconds: number; color: [number, number, number]; name: string }
@@ -15,10 +15,14 @@ export interface DeckNow {
 }
 /** Where a deck's knobs and switches stand, whoever moved them: the screen or a console. Knobs go from -1 to 1. */
 export interface DeckDesk extends Record<"trim" | "high" | "mid" | "low" | "filter" | "fader" | "vocals" | "drums" | "bass" | "other" | "range", number> { keyLock: boolean; quantize: boolean; headphones: boolean }
-export interface Desk { decks: DeckDesk[]; crossfader: number; master: number; phonesVolume: number; phonesMix: number }
+export interface Desk { decks: DeckDesk[]; crossfader: number; master: number; phonesVolume: number; phonesMix: number; sampler: number }
 /** `wait` is the seconds until the next change, when that is known. */
 export interface AutoNow { left: number; wait: number | null; mixing: boolean; skipped: string[] }
-export interface Now { automix: AutoNow | null; desk: Desk; decks: DeckNow[]; master: number; late: number; lost: boolean; stemError: string | null }
+export const PADS = 8;
+export type PadAction = { do: "hit" | "stop" | "clear" } | { do: "loop"; value: boolean };
+/** A sound on a pad. */
+export interface PadSound { path: string; name: string; round: boolean }
+export interface Now { pads: boolean[]; automix: AutoNow | null; desk: Desk; decks: DeckNow[]; master: number; late: number; lost: boolean; stemError: string | null }
 export const STEMS = ["vocals", "drums", "bass", "other"] as const;
 export type StemName = (typeof STEMS)[number];
 
@@ -31,11 +35,11 @@ export type DeckAction =
         | "low" | "mid" | "high" | "filter" | "side" | StemName;
       value: number;
     };
-export type MixerAction = { do: "crossfader" | "master" | "phonesVolume" | "phonesMix"; value: number };
+export type MixerAction = { do: "crossfader" | "master" | "phonesVolume" | "phonesMix" | "sampler"; value: number };
 
 const DECK_START: DeckDesk = { trim: 0, high: 0, mid: 0, low: 0, filter: 0, fader: 1, vocals: 1, drums: 1, bass: 1, other: 1, range: 8, keyLock: true, quantize: true, headphones: false };
 /** The same start as in src-tauri/src/live.rs, shown while the sound is off. */
-export const DESK_START: Desk = { decks: [DECK_START, DECK_START, DECK_START, DECK_START], crossfader: 0, master: 0.8, phonesVolume: 0.8, phonesMix: 0 };
+export const DESK_START: Desk = { decks: [DECK_START, DECK_START, DECK_START, DECK_START], crossfader: 0, master: 0.8, phonesVolume: 0.8, phonesMix: 0, sampler: 0.8 };
 
 /** The desk after an action, so a knob follows the mouse without waiting for the engine. */
 export function moved(desk: Desk, a: DeckAction | MixerAction, deck?: number): Desk {
@@ -68,6 +72,7 @@ export const DECK_JOBS: Job[] = [
 export const DESK_JOBS: Job[] = [
   { id: "browse", label: "Browse knob", need: "wheel" },
   mix("crossfader", "Crossfader"), mix("master", "Master volume"), mix("phonesVolume", "Headphone volume"), mix("phonesMix", "Headphone mix"),
+  { id: "sampler", label: "Sampler volume", need: "slider" }, ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => b(`pad${n}`, `Sampler pad ${n}`)),
 ];
 
 /** Every function in teaching order. A console that mixes by itself keeps its mixer to itself. */

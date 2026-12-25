@@ -253,6 +253,8 @@ fn main() {
             live::live_load,
             live::live_deck,
             live::live_mixer,
+            live::live_pad,
+            live::live_pad_load,
             live::live_state,
             macros::macro_plan,
             macros::macro_apply,

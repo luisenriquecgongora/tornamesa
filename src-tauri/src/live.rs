@@ -10,6 +10,7 @@ use tauri::{Emitter, Manager};
 use tornamesa_live::{
     load,
     output::{self, Bus, Playing},
+    sampler::{PadCmd, PADS},
     stems::Separator,
     track::BLOCK,
     Cmd, Control, DeckCmd, Grid, Mark, Stem, Track, DECKS,
@@ -25,6 +26,8 @@ pub struct Session {
     decks: Mutex<[Option<Arc<Track>>; DECKS]>,
     /// Where every knob and switch stands, whoever moved it: the screen or a console.
     desk: Mutex<Desk>,
+    /// Pads whose sound goes round and round.
+    round: Mutex<[bool; PADS]>,
     /// Hot cues of the loaded songs, for a console's pads.
     cues: Mutex<[Vec<HotCue>; DECKS]>,
     pub auto: Mutex<crate::automix::Auto>,
@@ -61,6 +64,7 @@ pub struct Desk {
     master: f32,
     phones_volume: f32,
     phones_mix: f32,
+    sampler: f32,
 }
 
 impl Default for Desk {
@@ -82,7 +86,7 @@ impl Default for Desk {
             headphones: false,
         };
         // Below full, so two loud songs together do not lean on the limiter.
-        Desk { decks: [deck; DECKS], crossfader: 0.0, master: 0.8, phones_volume: 0.8, phones_mix: 0.0 }
+        Desk { decks: [deck; DECKS], crossfader: 0.0, master: 0.8, phones_volume: 0.8, phones_mix: 0.0, sampler: 0.8 }
     }
 }
 
@@ -132,7 +136,7 @@ pub async fn live_open(app: tauri::AppHandle, live: tauri::State<'_, Live>, card
     let buses = if console { (0..DECKS).map(Bus::Deck).collect() } else { vec![Bus::Master, Bus::Phones] };
     let (control, playing) = output::open(&card, buses)?;
     let opened = Opened { rate: playing.rate, channels: playing.channels };
-    let s = Arc::new(Session { control: Mutex::new(control), playing: Some(playing), decks: Default::default(), desk: Default::default(), cues: Default::default(), auto: Default::default(), stem_error: Mutex::new(None) });
+    let s = Arc::new(Session { control: Mutex::new(control), playing: Some(playing), decks: Default::default(), desk: Default::default(), cues: Default::default(), round: Default::default(), auto: Default::default(), stem_error: Mutex::new(None) });
     // Decks on either side of the crossfader, and the mixer as it is drawn.
     let desk = Desk::default();
     for i in 0..DECKS {
@@ -140,6 +144,7 @@ pub async fn live_open(app: tauri::AppHandle, live: tauri::State<'_, Live>, card
     }
     s.mixer(MixerAction::Master(desk.master))?;
     s.mixer(MixerAction::PhonesVolume(desk.phones_volume))?;
+    s.mixer(MixerAction::Sampler(desk.sampler))?;
     let models = app.path().resource_dir().map_err(|e| e.to_string())?.join("models").join("spleeter");
     let weak = Arc::downgrade(&s);
     std::thread::Builder::new().name("stems".into()).spawn(move || split_stems(&weak, &models)).map_err(|e| e.to_string())?;
@@ -455,7 +460,7 @@ impl Session {
     #[cfg(test)]
     pub fn silent_with_engine() -> (Self, tornamesa_live::Engine) {
         let (control, engine) = tornamesa_live::engine(48_000);
-        let s = Session { control: Mutex::new(control), playing: None, decks: Default::default(), desk: Default::default(), cues: Default::default(), auto: Default::default(), stem_error: Mutex::new(None) };
+        let s = Session { control: Mutex::new(control), playing: None, decks: Default::default(), desk: Default::default(), cues: Default::default(), round: Default::default(), auto: Default::default(), stem_error: Mutex::new(None) };
         (s, engine)
     }
 
@@ -506,11 +511,24 @@ impl Session {
             MixerAction::Crossfader(v) => (desk.crossfader = v, Cmd::Crossfader(v)).1,
             MixerAction::Master(v) => (desk.master = v, Cmd::Master(v)).1,
             MixerAction::PhonesVolume(v) => (desk.phones_volume = v, Cmd::PhonesVolume(v)).1,
+            MixerAction::Sampler(v) => (desk.sampler = v, Cmd::Sampler(v)).1,
             MixerAction::PhonesMix(v) => (desk.phones_mix = v, Cmd::PhonesMix(v)).1,
         };
         drop(desk);
         let sent = lock(&self.control).send(cmd);
         sent.then_some(()).ok_or_else(|| "the sound card has stopped".into())
+    }
+
+    pub fn pad(&self, pad: usize, cmd: PadCmd) -> Result<(), String> {
+        let sent = lock(&self.control).send(Cmd::Pad(pad, cmd));
+        sent.then_some(()).ok_or_else(|| "the sound card has stopped".into())
+    }
+
+    /// Hits a pad: a sound that goes round is stopped by the second hit.
+    pub fn hit(&self, pad: usize) -> Result<(), String> {
+        let sounds = lock(&self.control).pads() & (1 << pad) != 0;
+        let round = lock(&self.round)[pad];
+        self.pad(pad, if sounds && round { PadCmd::Stop } else { PadCmd::Play })
     }
 
     pub fn desk(&self) -> Desk {
@@ -540,6 +558,53 @@ pub enum MixerAction {
     Master(f32),
     PhonesVolume(f32),
     PhonesMix(f32),
+    Sampler(f32),
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(tag = "do", content = "value", rename_all = "camelCase")]
+pub enum PadAction {
+    Hit,
+    Stop,
+    Clear,
+    Loop(bool),
+}
+
+#[tauri::command]
+pub fn live_pad(live: tauri::State<'_, Live>, pad: usize, action: PadAction) -> Result<(), String> {
+    let s = session(&live)?;
+    if pad >= PADS {
+        return Err("no such pad".into());
+    }
+    match action {
+        PadAction::Hit => s.hit(pad),
+        PadAction::Stop => s.pad(pad, PadCmd::Stop),
+        PadAction::Clear => s.pad(pad, PadCmd::Clear),
+        PadAction::Loop(on) => {
+            lock(&s.round)[pad] = on;
+            s.pad(pad, PadCmd::Loop(on))
+        }
+    }
+}
+
+/// Longest sound a pad takes, in seconds: longer ones are songs and belong on a deck.
+const PAD_S: usize = 120;
+
+#[tauri::command]
+pub async fn live_pad_load(live: tauri::State<'_, Live>, pad: usize, path: String) -> Result<(), String> {
+    let s = session(&live)?;
+    if pad >= PADS {
+        return Err("no such pad".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let (rate, sound) = load::decode(Path::new(&path))?;
+        if sound.len() > PAD_S * rate as usize {
+            return Err(format!("this is a whole song: pads take sounds up to {PAD_S} seconds. Load it on a deck instead."));
+        }
+        s.pad(pad, PadCmd::Load(Arc::new(Track::new(rate, sound, Grid::default()))))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -569,6 +634,8 @@ pub struct Now {
     desk: Desk,
     master: f32,
     automix: Option<crate::automix::AutoNow>,
+    /// Whether each pad sounds.
+    pads: Vec<bool>,
     late: u64,
     lost: bool,
     stem_error: Option<String>,
@@ -606,6 +673,7 @@ pub fn live_state(live: tauri::State<'_, Live>) -> Result<Now, String> {
         desk: s.desk(),
         master: c.master_level(),
         automix,
+        pads: (0..PADS).map(|p| c.pads() & (1 << p) != 0).collect(),
         late: s.playing.as_ref().map_or(0, |p| p.health.late.load(Relaxed)),
         lost: s.playing.as_ref().is_some_and(|p| p.health.lost.load(Relaxed)),
         stem_error,
