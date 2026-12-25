@@ -7,7 +7,7 @@ const ROW = 26;
 const HEADS: [SortBy, string][] = [["title", "Title"], ["artist", "Artist"], ["bpm", "BPM"], ["key", "Key"], ["length", "Length"]];
 
 /** Lets a console's browse knob and load buttons use the list. */
-export interface Remote { go: (by: number) => void; load: (deck: number) => void; songs: () => Song[] }
+export interface Remote { go: (by: number) => void; load: (deck: number) => void; songs: () => Song[]; chosen: () => Song | undefined }
 interface Props { remote: MutableRefObject<Remote | null>; library: Library | null; reading: string; playingKey: string | null; loaded: (string | null)[]; load: (song: Song, deck?: number) => void }
 
 /** The song list. Only the rows on screen exist, so thousands of songs stay quick. */
@@ -38,7 +38,7 @@ export function Songs({ remote, library, reading, playingKey, loaded, load }: Pr
     if (b && next * ROW < b.scrollTop) b.scrollTop = next * ROW;
     if (b && (next + 1) * ROW > b.scrollTop + b.clientHeight) b.scrollTop = (next + 1) * ROW - b.clientHeight;
   };
-  remote.current = { songs: () => songs, go: (by) => go(at + by), load: (deck) => { if (songs[at]) load(songs[at], deck); } };
+  remote.current = { songs: () => songs, chosen: () => songs[at], go: (by) => go(at + by), load: (deck) => { if (songs[at]) load(songs[at], deck); } };
   const first = Math.max(0, Math.floor(top / ROW) - 4);
   const shown = songs.slice(first, first + Math.ceil(height / ROW) + 8);
 

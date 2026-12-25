@@ -1,7 +1,7 @@
 // Typed wrappers over the DJ commands in src-tauri/src/live.rs.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Card, ConsoleNow, DeckAction, Library, Loaded, Mark, MixerAction, Now } from "./live";
+import type { Card, ConsoleNow, DeckAction, Library, Loaded, Mark, MixerAction, Now, PadAction } from "./live";
 
 export const listCards = () => invoke<Card[]>("live_cards");
 export const openCard = (card: string, console: boolean) => invoke<{ rate: number; channels: number }>("live_open", { card, console });
@@ -31,3 +31,5 @@ export const automix = (songs: string[]) => invoke<void>("automix", { songs });
 export const automixNow = () => invoke<void>("automix_now");
 /** Automix put a song on a deck. */
 export const onLoaded = (cb: (deck: number, song: Loaded) => void): Promise<UnlistenFn> => listen<[number, Loaded]>("live-loaded", (e) => cb(...e.payload));
+export const tellPad = (pad: number, action: PadAction) => invoke<void>("live_pad", { pad, action });
+export const loadPad = (pad: number, path: string) => invoke<void>("live_pad_load", { pad, path });

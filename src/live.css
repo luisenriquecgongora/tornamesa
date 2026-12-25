@@ -112,3 +112,11 @@
 .setup-jobs h3 { grid-column: 1 / -1; margin: 0; font-size: 13px; }
 .live .asking { border-color: var(--amber); color: var(--amber); }
 .auto { color: var(--accent); white-space: nowrap; font-family: var(--num); }
+.sampler { display: flex; align-items: center; gap: 4px; background: #141619; border: 1px solid var(--line); padding: 3px 8px; }
+.sampler > b { font-size: 10px; letter-spacing: .08em; color: var(--mute); }
+.banks { display: flex; gap: 1px; } .live .banks button { padding: 4px 7px; }
+.pad { flex: 1; min-width: 0; display: flex; border: 1px solid #3A4047; border-radius: 2px; height: 30px; }
+.live .pad button { border: 0; border-radius: 0; background: #1E2125; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pad > button:first-child { flex: 1; min-width: 0; }
+.live .pad .round { padding: 0 5px; color: #59616A; } .live .pad .round.on { color: var(--accent); background: #1E2125; }
+.pad.free { border-style: dashed; opacity: .7; } .pad.sounds { border-color: var(--green); } .live .pad.sounds > button:first-child { background: var(--green); color: #04140A; }
+.sampler .knob { display: flex; align-items: center; gap: 4px; } .sampler .knob svg { width: 28px; }

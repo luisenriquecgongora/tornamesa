@@ -6,6 +6,7 @@ import { ConsoleSetup } from "./ConsoleSetup";
 import { Deck } from "./Deck";
 import { Knob } from "./Knob";
 import { Meter, Mixer } from "./Mixer";
+import { Sampler, type SamplerHandle } from "./Sampler";
 import { Songs, type Remote } from "./Songs";
 import { CloseUp, waveBytes, type Live } from "./Wave";
 import "./live.css";
@@ -20,6 +21,9 @@ const KEYS: Record<string, [number, "play" | "cue" | "sync" | number]> = {
   a: [0, "play"], s: [0, "cue"], d: [0, "sync"], "1": [0, 0], "2": [0, 1], "3": [0, 2], "4": [0, 3],
   l: [1, "play"], k: [1, "cue"], j: [1, "sync"], "7": [1, 0], "8": [1, 1], "9": [1, 2], "0": [1, 3],
 };
+
+/** The bottom row of keys plays the sampler. */
+const PAD_KEYS = ["z", "x", "c", "v", "b", "n", "m", ","];
 
 /** Choices kept for next time, on this computer only. */
 const recall = (id: string) => localStorage.getItem(`tornamesa.${id}`) ?? "";
@@ -38,6 +42,7 @@ export function LiveView({ startFolder, playing, hidden }: { startFolder: string
   const [connected, setConnected] = useState("");
   const [setup, setSetup] = useState(false);
   const remote = useRef<Remote | null>(null);
+  const sampler = useRef<SamplerHandle | null>(null);
   const [sound, setSound] = useState<{ rate: number; channels: number } | null>(null);
   const [folder, setFolder] = useState(recall("folder") || startFolder);
   const [library, setLibrary] = useState<Library | null>(null);
@@ -170,8 +175,11 @@ export function LiveView({ startFolder, playing, hidden }: { startFolder: string
     if (hidden) return;
     const act = (e: KeyboardEvent) => {
       const k = KEYS[e.key.toLowerCase()];
+      const pad = PAD_KEYS.indexOf(e.key.toLowerCase());
       const typing = e.target instanceof HTMLInputElement && e.target.type !== "range";
-      if (!k || typing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (typing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (pad >= 0 && e.type === "keydown") return sampler.current?.hit(pad);
+      if (!k) return;
       const [deck, what] = k;
       const { slots, now } = latest.current;
       if (!slots[deck].loaded || !now) return;
@@ -241,8 +249,9 @@ export function LiveView({ startFolder, playing, hidden }: { startFolder: string
         ))}
         {!ownMixer && <Mixer desk={desk} levels={decks.map((d) => d.level)} phones={phones} tellDeck={sound ? tell : () => {}} tell={sound ? mixer : () => {}} />}
       </div>
+      <Sampler handle={sampler} sound={!!sound} on={now?.pads ?? []} volume={desk.sampler} chosen={() => remote.current?.chosen()} turnOn={() => turnOn.current()} setVolume={(v) => turn("sampler", v)} onError={setError} />
       <Songs remote={remote} library={library} reading={reading ? `Reading your songs… ${reading[1] ? `${reading[0]} of ${reading[1]}` : ""}` : ""} load={load} loaded={slots.map((s) => s.loaded?.path ?? null)} playingKey={lead >= 0 ? slots[lead].song?.key ?? null : null} />
-      <p className="keys">Keys &nbsp; Deck 1: <b>A</b> play <b>S</b> cue <b>D</b> sync <b>1–4</b> hot cues &nbsp;·&nbsp; Deck 2: <b>L</b> play <b>K</b> cue <b>J</b> sync <b>7–0</b> hot cues &nbsp;·&nbsp; List: <b>↑↓</b> choose <b>Enter</b> load <b>Shift ←→</b> load on that deck</p>
+      <p className="keys">Keys &nbsp; Deck 1: <b>A</b> play <b>S</b> cue <b>D</b> sync <b>1–4</b> hot cues &nbsp;·&nbsp; Deck 2: <b>L</b> play <b>K</b> cue <b>J</b> sync <b>7–0</b> hot cues &nbsp;·&nbsp; Pads: <b>Z</b> to <b>,</b> &nbsp;·&nbsp; List: <b>↑↓</b> choose <b>Enter</b> load <b>Shift ←→</b> load on that deck</p>
     </div>
   );
 }
