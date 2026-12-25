@@ -26,3 +26,8 @@ export const consoleHeard = () => invoke<"waiting" | "moving" | "learned">("cons
 export const consoleForget = (id: string) => invoke<void>("console_forget", { id });
 export const onConsoleBrowse = (cb: (by: number) => void): Promise<UnlistenFn> => listen<number>("console-browse", (e) => cb(e.payload));
 export const onConsoleLoad = (cb: (deck: number) => void): Promise<UnlistenFn> => listen<number>("console-load", (e) => cb(e.payload));
+
+export const automix = (songs: string[]) => invoke<void>("automix", { songs });
+export const automixNow = () => invoke<void>("automix_now");
+/** Automix put a song on a deck. */
+export const onLoaded = (cb: (deck: number, song: Loaded) => void): Promise<UnlistenFn> => listen<[number, Loaded]>("live-loaded", (e) => cb(...e.payload));

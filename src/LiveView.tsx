@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { closeCard, consoleOpen, consolePorts, listCards, onConsoleBrowse, onConsoleLoad, loadSong, onGrid, onLibraryProgress, openCard, readLibrary, readNow, tellDeck, tellMixer } from "./liveApi";
-import { DESK_START, moved } from "./live";
+import { automix, automixNow, closeCard, consoleOpen, consolePorts, listCards, onConsoleBrowse, onConsoleLoad, loadSong, onGrid, onLibraryProgress, onLoaded, openCard, readLibrary, readNow, tellDeck, tellMixer } from "./liveApi";
+import { clock, DESK_START, mixOrder, moved } from "./live";
 import type { Card, DeckAction, DeckNow, Library, Loaded, Mark, MixerAction, Now, Song } from "./live";
 import { ConsoleSetup } from "./ConsoleSetup";
 import { Deck } from "./Deck";
@@ -46,8 +46,8 @@ export function LiveView({ startFolder, playing, hidden }: { startFolder: string
   const [now, setNow] = useState<Now | null>(null);
   const [error, setError] = useState("");
   const live = [useRef<Live | null>(null), useRef<Live | null>(null)];
-  const latest = useRef({ slots, now, sound });
-  latest.current = { slots, now, sound };
+  const latest = useRef({ slots, now, sound, library });
+  latest.current = { slots, now, sound, library };
 
   // Consoles may be plugged in, or pulled out and put back, at any time.
   useEffect(() => {
@@ -82,6 +82,11 @@ export function LiveView({ startFolder, playing, hidden }: { startFolder: string
       .catch((e) => setError(String(e)));
     if (recall("folder")) read(recall("folder"));
     const off = [
+      onLoaded((deck, l) => {
+        const name = l.path.split(/[\\/]/).pop() ?? "";
+        const song = latest.current.library?.songs.find((x) => x.path === l.path) ?? { path: l.path, title: name, artist: "", bpm: null, key: null, length: l.seconds };
+        setSlots((s) => s.map((x, i) => (i === deck ? { ...EMPTY, song, loaded: l, bytes: waveBytes(l.wave), marks: l.marks.length ? l.marks : null } : x)) as [Slot, Slot]);
+      }),
       onConsoleBrowse((by) => remote.current?.go(by)),
       onConsoleLoad((deck) => remote.current?.load(deck)),
       onLibraryProgress((done, total) => setReading([done, total])),
@@ -187,6 +192,15 @@ export function LiveView({ startFolder, playing, hidden }: { startFolder: string
   playing.current = decks.some((d) => d.playing);
   const lead = decks.findIndex((d) => d.playing);
   const turn = (id: MixerAction["do"], v: number) => { if (sound) mixer({ do: id, value: v }); };
+  const auto = now?.automix ?? null;
+  const toggleAuto = async () => {
+    if (auto) return automix([]).catch((e) => setError(String(e)));
+    const list = remote.current?.songs() ?? [];
+    if (!list.length) return setError("Open a folder or crate with songs first: automix plays what is in the list.");
+    if (!sound && !(await soundOn())) return;
+    const start = lead >= 0 ? slots[lead].song : null;
+    automix(mixOrder(list, start).map((s) => s.path)).catch((e) => setError(String(e)));
+  };
   const phones = (sound?.channels ?? 0) >= 4 && !ownMixer;
 
   return (
@@ -205,6 +219,9 @@ export function LiveView({ startFolder, playing, hidden }: { startFolder: string
         </select>
         {connected && <button className={setup ? "on" : ""} onClick={() => setSetup(!setup)}>SET UP</button>}
         {!!now?.late && <span className="warn" title="The computer was too busy to make sound in time">{now.late} dropouts</span>}
+        <button className={auto ? "on" : ""} aria-pressed={!!auto} title="Plays and mixes the songs in the list by itself, best matches first" onClick={toggleAuto}>AUTOMIX</button>
+        {auto && <span className="auto" title={auto.skipped.length ? `Could not open: ${auto.skipped.join(", ")}` : undefined}>{auto.mixing ? "mixing…" : auto.wait !== null ? `next mix in ${clock(auto.wait)}` : "getting ready…"} · {auto.left} to come</span>}
+        {auto?.wait != null && <button onClick={() => automixNow().catch((e) => setError(String(e)))}>MIX NOW</button>}
         <span className="grow" />
         {phones && <Knob label="PHONES" min={0} home={0.8} value={desk.phonesVolume} onChange={(v) => turn("phonesVolume", v)} />}
         {phones && <Knob label="CUE/MST" min={0} value={desk.phonesMix} onChange={(v) => turn("phonesMix", v)} />}

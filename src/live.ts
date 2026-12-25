@@ -16,7 +16,9 @@ export interface DeckNow {
 /** Where a deck's knobs and switches stand, whoever moved them: the screen or a console. Knobs go from -1 to 1. */
 export interface DeckDesk extends Record<"trim" | "high" | "mid" | "low" | "filter" | "fader" | "vocals" | "drums" | "bass" | "other" | "range", number> { keyLock: boolean; quantize: boolean; headphones: boolean }
 export interface Desk { decks: DeckDesk[]; crossfader: number; master: number; phonesVolume: number; phonesMix: number }
-export interface Now { desk: Desk; decks: DeckNow[]; master: number; late: number; lost: boolean; stemError: string | null }
+/** `wait` is the seconds until the next change, when that is known. */
+export interface AutoNow { left: number; wait: number | null; mixing: boolean; skipped: string[] }
+export interface Now { automix: AutoNow | null; desk: Desk; decks: DeckNow[]; master: number; late: number; lost: boolean; stemError: string | null }
 export const STEMS = ["vocals", "drums", "bass", "other"] as const;
 export type StemName = (typeof STEMS)[number];
 
@@ -132,6 +134,28 @@ export function mixesWith(a: string | null, b: string | null): boolean {
   const apart = Math.abs(Number(x[1]) - Number(y[1]));
   const steps = Math.min(apart, 12 - apart);
   return x[2] === y[2] ? steps <= 1 : steps === 0;
+}
+
+/** How badly a song follows another: percent of tempo change (half or double time is a jump too), plus a fine for a key that clashes. */
+function clash(a: Song, b: Song): number {
+  const tempo = a.bpm && b.bpm ? Math.min(...[0.5, 1, 2].map((t) => Math.abs((a.bpm! * t) / b.bpm! - 1) * 100 + (t === 1 ? 0 : 4))) : 15;
+  return tempo + (mixesWith(a.key, b.key) ? 0 : 3) + (a.artist && a.artist === b.artist ? 2 : 0);
+}
+
+/** Orders songs for automix: each next one is the best match for the one before. */
+export function mixOrder(songs: Song[], start: Song | null, most = 200): Song[] {
+  const rest = songs.filter((s) => s.path !== start?.path);
+  const out: Song[] = [];
+  let last = start ?? rest.shift();
+  if (!start && last) out.push(last);
+  while (last && rest.length && out.length < most) {
+    let best = 0;
+    let low = Infinity;
+    rest.forEach((s, i) => { const c = clash(last!, s); if (c < low) [best, low] = [i, c]; });
+    [last] = rest.splice(best, 1);
+    out.push(last);
+  }
+  return out;
 }
 
 export type SortBy = "title" | "artist" | "bpm" | "key" | "length";

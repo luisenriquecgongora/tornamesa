@@ -111,3 +111,4 @@
 .setup-jobs { grid-row: 4; display: grid; grid-template-columns: 1fr 1fr .6fr; gap: 12px; overflow: auto; } .setup-jobs > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px; align-content: start; }
 .setup-jobs h3 { grid-column: 1 / -1; margin: 0; font-size: 13px; }
 .live .asking { border-color: var(--amber); color: var(--amber); }
+.auto { color: var(--accent); white-space: nowrap; font-family: var(--num); }
