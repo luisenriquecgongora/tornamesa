@@ -68,6 +68,8 @@ struct Out {
     title: String,
     artist: String,
     album: String,
+    /// Who the album is by: its album artist, or the track's artist when the tag has none.
+    album_artist: String,
     genre: String,
     musical_key: String,
     year: u16,
@@ -88,6 +90,7 @@ struct Meta {
     title: String,
     artist: String,
     album: String,
+    album_artist: String,
     genre: String,
     year: u16,
     comment: String,
@@ -107,6 +110,7 @@ fn read_meta(path: &Path) -> Meta {
         title: s(tag.title()),
         artist: s(tag.artist()),
         album: s(tag.album()),
+        album_artist: s(tag.album_artist()),
         genre,
         year: tag.year().filter(|y| (1..=9999).contains(y)).unwrap_or(0) as u16,
         comment,
@@ -276,7 +280,7 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
             let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
             let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
             let file_name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            let tags = if use_serato { serato::read_file_tags(path) } else { serato::FileTags::default() };
+            let tags = serato::read_file_tags(path).for_mode(use_serato);
             let db = library.tracks.get(&key);
             let rbt = if use_rekordbox { rb_index.get(&(file_name.to_lowercase(), size)).map(|i| &rb.tracks[*i]) } else { None };
 
@@ -347,8 +351,8 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
                 .clone()
                 .or(db.and_then(|d| d.key.clone()))
                 .or(rbt.and_then(|t| t.key.clone()))
-                .filter(|_| mode != Mode::Auto)
                 .unwrap_or_default();
+            let album_artist = if meta.album_artist.is_empty() { artist.clone() } else { meta.album_artist };
             Some(Out {
                 player_path,
                 key,
@@ -358,6 +362,7 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
                 title,
                 artist,
                 album: pick(&meta.album, db.map(|d| &d.album)),
+                album_artist,
                 genre: pick(&meta.genre, db.map(|d| &d.genre)),
                 musical_key,
                 year: meta.year,
@@ -375,7 +380,9 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
         .collect();
 
     // The database: ids in path order, shared names deduplicated.
-    let (mut artists, mut albums_names, mut genres, mut keys) = (Names::default(), Names::default(), Names::default(), Names::default());
+    let (mut artists, mut genres, mut keys) = (Names::default(), Names::default(), Names::default());
+    // Two artists can each have a "Greatest Hits", so an album is its name plus its artist.
+    let mut album_ids: HashMap<(String, u32), u32> = HashMap::new();
     let mut albums: Vec<pdb::Album> = Vec::new();
     let mut lib = pdb::Library::default();
     let mut by_key: HashMap<&str, u32> = HashMap::new();
@@ -383,11 +390,17 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
     for (i, o) in outs.iter().enumerate() {
         let id = i as u32 + 1;
         let artist_id = artists.id(&o.artist);
-        let before = albums_names.rows.len();
-        let album_id = albums_names.id(&o.album);
-        if albums_names.rows.len() > before {
-            albums.push(pdb::Album { id: album_id, name: o.album.trim().to_string(), artist_id });
-        }
+        let album = o.album.trim();
+        let album_id = if album.is_empty() {
+            0
+        } else {
+            let by = artists.id(&o.album_artist);
+            *album_ids.entry((album.to_lowercase(), by)).or_insert_with(|| {
+                let id = albums.len() as u32 + 1;
+                albums.push(pdb::Album { id, name: album.to_string(), artist_id: by });
+                id
+            })
+        };
         let seconds = o.duration_ms / 1000;
         lib.tracks.push(pdb::Track {
             id,
@@ -600,6 +613,60 @@ mod tests {
             .filter(|e| e.file_type().is_file())
             .map(|e| (e.path().to_path_buf(), std::fs::read(e.path()).unwrap()))
             .collect()
+    }
+
+    /// Reads (album name, album artist id) and (tempo, key id) rows back with an independent reader.
+    fn rows(pdb: &[u8], table: rekordcrate::pdb::PageType) -> Vec<String> {
+        use binrw::BinRead;
+        let mut r = std::io::Cursor::new(pdb);
+        let header = rekordcrate::pdb::Header::read(&mut r).unwrap();
+        let t = header.tables.iter().find(|t| t.page_type == table).unwrap();
+        let pages = header.read_pages(&mut r, binrw::Endian::Little, (&t.first_page, &t.last_page)).unwrap();
+        pages
+            .iter()
+            .filter(|p| p.has_data())
+            .flat_map(|p| p.row_groups.iter().flat_map(|g| g.present_rows().map(|row| format!("{row:?}")).collect::<Vec<_>>()))
+            .collect()
+    }
+
+    #[test]
+    fn plain_tags_count_in_automatic_mode_and_albums_are_kept_apart() {
+        use id3::TagLike;
+        let drive = std::env::temp_dir().join(format!("tornamesa-tags-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&drive);
+        std::fs::create_dir_all(drive.join("_Serato_")).unwrap();
+        // Same album name: two different artists, then a compilation with one album artist.
+        for (file, artist, album, album_artist) in [
+            ("1.wav", "Queen", "Greatest Hits", ""),
+            ("2.wav", "ABBA", "Greatest Hits", ""),
+            ("3.wav", "Queen", "Greatest Hits", ""),
+            ("4.wav", "Uno", "Verano", "Various"),
+            ("5.wav", "Dos", "Verano", "Various"),
+        ] {
+            let path = drive.join("Music").join(file);
+            wav(&path, 1);
+            let mut tag = id3::Tag::new();
+            tag.set_artist(artist);
+            tag.set_album(album);
+            if !album_artist.is_empty() {
+                tag.set_album_artist(album_artist);
+            }
+            tag.set_text("TBPM", "126");
+            tag.set_text("TKEY", "8A");
+            tag.write_to_path(&path, id3::Version::Id3v24).unwrap();
+        }
+        let scan = || tracks::Options { folder: drive.join("Music"), mode: Mode::Auto, rekordbox_xml: None };
+        assert_eq!(tracks::scan(&scan(), &|_, _| {}).unwrap().with_key, 5);
+        prepare_unguarded(&Options { scan: scan(), write: true, replace: false, limit: None }, &|_, _| {}).unwrap();
+        let pdb = std::fs::read(drive.join("PIONEER/rekordbox/export.pdb")).unwrap();
+        use rekordcrate::pdb::PageType;
+        let albums = rows(&pdb, PageType::Albums);
+        let named = |n: &str| albums.iter().filter(|a| a.contains(n)).count();
+        assert_eq!((albums.len(), named("Greatest Hits"), named("Verano")), (3, 2, 1), "{albums:?}");
+        let songs = rows(&pdb, PageType::Tracks);
+        assert!(songs.len() == 5 && songs.iter().all(|t| t.contains("tempo: 12600")), "{songs:?}");
+        assert_eq!(rows(&pdb, PageType::Keys).len(), 1);
+        std::fs::remove_dir_all(&drive).unwrap();
     }
 
     #[test]
