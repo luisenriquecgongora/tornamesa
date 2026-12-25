@@ -1,45 +1,58 @@
-:root { color-scheme: dark; --bg: #0F172A; --panel: #1E293B; --line: #334155; --ink: #F8FAFC; --mute: #94A3B8; --teal: #14B8A6; --amber: #F59E0B; --red: #F87171; }
+:root { color-scheme: dark; --bg: #0B0C0E; --panel: #17191C; --raised: #22262A; --line: #30353B; --ink: #E8EAED; --mute: #8C939B; --accent: #1E9BFF; --green: #2BD46B; --amber: #FF9F1C; --red: #FF4D4D; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
 .app { max-width: 1000px; margin: 0 auto; padding: 24px; display: grid; gap: 28px; }
-header { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; }
 header h1 { margin: 0; font-size: 26px; }
-header p { grid-column: 1 / -1; margin: 6px 0 0; color: var(--mute); }
+header p { margin: 6px 0 0; color: var(--mute); }
+.tabs { display: flex; align-items: center; gap: 4px; }
+.tabs button { padding: 6px 12px; font-size: 12px; font-weight: 600; letter-spacing: .04em; border-color: transparent; background: none; color: var(--mute); }
+.tabs button[aria-selected=true] { color: var(--ink); border-color: var(--line); background: var(--raised); }
+.window { height: 100vh; display: flex; flex-direction: column; }
+.page { flex: 1; overflow: auto; }
+[hidden] { display: none !important; }
+.titlebar { display: flex; align-items: center; gap: 8px; height: 34px; padding-left: 8px; background: linear-gradient(#1D2024, #121417); border-bottom: 1px solid var(--line); font-size: 12px; user-select: none; flex: none; }
+.titlebar img, .titlebar svg { pointer-events: none; }
+.titlebar > b { letter-spacing: .14em; margin-right: 10px; }
+.grow { flex: 1; align-self: stretch; }
+.window-buttons { display: flex; align-self: stretch; }
+.window-buttons button { width: 46px; border: 0; border-radius: 0; background: none; padding: 0; }
+.window-buttons button:hover { background: var(--raised); } .window-buttons .close:hover { background: #C42B1C; }
+.window-buttons svg { width: 10px; fill: none; stroke: currentColor; vertical-align: middle; }
 h2 { font-size: 17px; margin: 0 0 12px; }
 .row { display: flex; justify-content: space-between; align-items: center; }
-button { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; }
+button { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 3px; padding: 8px 14px; font: inherit; cursor: pointer; }
 button:disabled { opacity: .45; cursor: default; }
-button.primary { background: var(--teal); border-color: var(--teal); color: #042f2e; font-weight: 600; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #00101F; font-weight: 600; }
 .drives, .modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.drive, .mode { display: grid; gap: 4px; text-align: left; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-.drive.on, .mode.on { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
+.drive, .mode { display: grid; gap: 4px; text-align: left; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
+.drive.on, .mode.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .mode { cursor: pointer; }
-.mode input { justify-self: start; accent-color: var(--teal); }
+.mode input { justify-self: start; accent-color: var(--accent); }
 .muted { color: var(--mute); }
-.good { color: var(--teal); }
+.good { color: var(--green); }
 .warn { color: var(--amber); }
 .bad { color: var(--red); }
 .form { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); max-width: 640px; }
 .form label { display: grid; gap: 4px; color: var(--mute); }
-input:not([type=radio], [type=checkbox]) { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font: inherit; }
+input:not([type=radio], [type=checkbox]) { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 3px; padding: 9px 12px; font: inherit; }
 .form .tick { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; color: var(--ink); cursor: pointer; }
-.tick input { margin-top: 4px; accent-color: var(--teal); }
+.tick input { margin-top: 4px; accent-color: var(--accent); }
 .plan { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .form p, .form h3 { margin: 0; }
-:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .form button { justify-self: start; }
-progress { width: 100%; max-width: 640px; margin-top: 12px; accent-color: var(--teal); }
+progress { width: 100%; max-width: 640px; margin-top: 12px; accent-color: var(--accent); }
 .results { margin-top: 18px; display: grid; gap: 8px; }
 .results h3 { font-size: 15px; margin: 14px 0 2px; }
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.figures div { background: var(--panel); border-radius: 10px; padding: 12px 14px; display: grid; }
+.figures div { background: var(--panel); border-radius: 3px; padding: 12px 14px; display: grid; }
 .figures b { font-size: 28px; line-height: 1.1; }
 .figures span { color: var(--mute); }
 .bar { display: grid; grid-template-columns: 110px minmax(0, 1fr) 70px; gap: 10px; align-items: center; }
 .bar b { text-align: right; }
-.track { background: var(--panel); height: 12px; border-radius: 6px; overflow: hidden; }
+.track { background: var(--panel); height: 12px; border-radius: 3px; overflow: hidden; }
 .track i { display: block; height: 100%; }
-.track i.teal { background: var(--teal); } .track i.blue { background: #60A5FA; } .track i.amber { background: var(--amber); } .track i.grey { background: var(--line); }
+.track i.teal { background: var(--accent); } .track i.blue { background: #8C939B; } .track i.amber { background: var(--amber); } .track i.grey { background: var(--line); }
 .reasons { margin: 0; padding-left: 18px; }
 .files { max-height: 260px; overflow: auto; font-size: 13px; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }

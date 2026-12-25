@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listDrives, onScanProgress, scanFolder } from "./api";
 import { defaultFolder, type Report } from "./scan";
 import { ScanResults } from "./ScanResults";
 import { PreparePanel } from "./PreparePanel";
 import { MODES, SUPPORT, sortDrives, type Drive, type Mode } from "./drives";
 import { formatBytes } from "./format";
-import { DeckLogo } from "./Logo";
+import { LiveView } from "./LiveView";
+import { TitleBar } from "./TitleBar";
 
 export default function App() {
   const [drives, setDrives] = useState<Drive[] | null>(null);
@@ -17,6 +18,7 @@ export default function App() {
   const [busy, setBusy] = useState<[number, number] | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [writing, setWriting] = useState(false);
+  const [view, setView] = useState<"prepare" | "play">("play");
 
   useEffect(() => { if (picked) setFolder(defaultFolder(picked)); }, [picked]);
   // A scan only describes the choices it was made with.
@@ -50,11 +52,24 @@ export default function App() {
   };
   useEffect(refresh, []);
 
+  const playing = useRef(false);
+  const tabs = (
+    <div className="tabs" role="tablist">
+      {([["play", "PLAY"], ["prepare", "PREPARE USB"]] as const).map(([id, label]) => (
+        <button key={id} role="tab" aria-selected={view === id} disabled={locked} onClick={() => setView(id)}>{label}</button>
+      ))}
+    </div>
+  );
+  const bar = <TitleBar playing={() => playing.current || writing}>{tabs}</TitleBar>;
+
   return (
-    <div className="app">
+    <div className="window">
+      {bar}
+      {/* Stays alive behind the other screen: preparing a drive must not stop the music. */}
+      <LiveView startFolder={folder} playing={playing} hidden={view !== "play"} />
+      <div className="page" hidden={view !== "prepare"}><div className="app">
       <header>
-        <DeckLogo />
-        <h1>Tornamesa</h1>
+        <h1>Prepare a USB drive</h1>
         <p>Get a music drive ready for Pioneer DJ players, with no laptop at the booth.</p>
       </header>
 
@@ -110,6 +125,6 @@ export default function App() {
       {report && report.tracks > 0 && (
         <PreparePanel scan={report} folder={folder} mode={mode} rbXml={xml} onBusy={setWriting} />
       )}
-    </div>
+    </div></div></div>
   );
 }
