@@ -31,11 +31,11 @@ jobs:
         with:
           workspaces: src-tauri
 
-      # System libraries Tauri v2 needs to compile on Linux.
+      # System libraries Tauri v2 and the sound output need to compile on Linux.
       - name: Install Tauri system dependencies
         run: |
           for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libgtk-3-dev patchelf && exit 0
+            sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libssl-dev libgtk-3-dev patchelf && exit 0
             echo "apt attempt $i failed; retrying in 15 s"; sleep 15
           done
           exit 1
