@@ -3,6 +3,7 @@
 
 #[cfg(windows)]
 mod asio;
+pub mod console;
 pub mod deck;
 pub mod engine;
 pub mod grid;
