@@ -2,7 +2,8 @@
 
 Tornamesa is a source-available (PolyForm Shield 1.0.0) desktop app and CLI that gets a music drive ready for
 Pioneer DJ players with no laptop: it writes the files a rekordbox USB export would (PIONEER/rekordbox/export.pdb,
-exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Oracliom repos.
+exportExt.pdb and the USBANLZ analysis files). It also plays: the Play screen is a two-deck DJ program
+with stems and console control. Same conventions as the other Oracliom repos.
 
 ### 1. Working style
 - **Act, don't ask** for routine technical choices (naming, libraries, structure): pick the
@@ -59,13 +60,19 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 | `src-tauri/src/pdb.rs` | Writes export.pdb / exportExt.pdb (defaults in `pdb_defaults.rs`, generated). |
 | `src-tauri/src/export.rs` | "Prepare": writes the drive's `PIONEER` folder; preview by default. |
 | `src-tauri/src/tracks.rs` | The read-only scan: sources per mode, playlists, report. |
+| `src-tauri/src/live.rs` | DJ screen commands; the session that remembers where every control stands. |
+| `src-tauri/src/console.rs` | DJ consoles over MIDI: learned controls, actions, lights. |
+| `src-tauri/src/library.rs` | Song list, crates and folders for the DJ screen. |
+| `src-tauri/live/` | The DJ engine crate: decks, sync, mixer, stems, sound cards, ASIO. |
+| `src/LiveView.tsx`, `src/live.ts` | The DJ screen and its pure logic. |
+| `scripts/fetch_models.py` | Fetches the stem models (not in git). `scripts/draw_logo.py` draws the logo. |
 | `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--scan`, `--prepare`, `--version`). |
 | `tests/` | Node test runner specs for the UI logic. |
 | `docs/ARCHITECTURE.md` | Colored diagrams of parts and data flow. |
 | `docs/RESEARCH.md` | Pioneer USB formats, players, libraries, licences and the phased plan. |
 
 ### 7. Commands
-- Install: `npm install`
+- Install: `npm install`, then `python scripts/fetch_models.py` for stems
 - Dev desktop: `npm run tauri dev`
 - UI tests: `npm test`
 - Build the app: `npm run build:app`
@@ -76,6 +83,9 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
   differ only by case (`Drives.tsx` vs `drives.ts`).
 - Tauri command arguments are camelCase in the UI and snake_case in Rust.
 - `tauri::generate_context!` needs `dist/` to exist: run `npm run build` once before `cargo test`.
+- `Engine::process` runs on the sound thread: never allocate, lock or read files there.
+- Test sound on a virtual cable or with `Session::silent()`, never through somebody's speakers.
+- `src/live.ts` and `console.rs` list the same console functions; a test compares them.
 - ANLZ layout changes must keep the byte-for-byte oracle passing:
   `TORNAMESA_ANLZ_ORACLE=<folder of rekordbox ANLZ files> cargo test rebuilt_sections -- --nocapture`.
 - Changes to `beats.rs` that alter grids must raise its `VERSION`, or saved results stay in use. Check them

@@ -136,6 +136,11 @@ Waveforms only affect what the screen shows, never playback, cues or sync.
 | Beat This! (CPJKU, 2024) | State-of-the-art beat and downbeat tracking; ONNX/C++ ports | MIT (code and weights) | Ships in the app: `small0` weights exported to ONNX (opset 17, input 1x1500x128), in `src-tauri/models/beat-this` with its licence |
 | rten, rten-tensor (Rust) | Runs ONNX models on the CPU, no native library | MIT / Apache-2.0 | Runs Beat This! |
 | realfft (Rust) | Fast Fourier transform | MIT | Spectrogram for beat analysis |
+| cpal 0.18 (Rust) | Sound output on every system | Apache-2.0 | Plays the DJ screen; ASIO is our own code (`live/src/asio.rs`), without Steinberg's SDK |
+| audio_thread_priority (Rust) | Puts the sound thread first (through cpal `realtime`) | MPL-2.0 | Stops dropouts on a busy computer |
+| rtrb (Rust) | Queue without locks | MIT / Apache-2.0 | Carries commands to the sound thread |
+| midir (Rust) | MIDI input and output | MIT | Talks to DJ consoles |
+| Spleeter 4 stems (Deezer, 2019) | Splits a song into vocals, drums, bass and the rest | MIT for "source code and pre-trained models" in the [paper](https://doi.org/10.21105/joss.02154). The README names only the code, and deezer/spleeter#898 asks about it without an answer | Ships in the app, fetched by `scripts/fetch_models.py` with fixed checksums, never committed. ONNX export by Best-Practice on Hugging Face (Apache-2.0); its weights equal Deezer's bit for bit |
 | madmom | Beat tracking (DBN) | Code BSD; models non-commercial; DBN patented | **Not usable** |
 | Essentia, libKeyFinder | Key detection | AGPL-3.0 / GPL-3.0 | **Not usable**; `key.rs` is our own simple method instead |
 

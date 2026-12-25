@@ -86,6 +86,47 @@ flowchart LR
   quick, so it always runs, in previews too. Against 187 tracks with Serato keys, 4 in 5 get a key: about
   two thirds of those are the same as Serato's, and 94% mix well with it.
 
+## Playing live
+
+The Play screen is a DJ program: two decks, a mixer, stems and a console. The engine is its own crate,
+`src-tauri/live`, so it can be tested without a window or a sound card.
+
+```mermaid
+flowchart LR
+    screen["Play screen<br/>src/LiveView.tsx"]:::ours
+    midi["DJ console<br/>controls and lights"]:::input
+    con["src-tauri/src/console.rs<br/>learned controls"]:::ours
+    ses["Session in live.rs<br/>where every control stands"]:::gate
+    song["Music file<br/>read only"]:::input
+    load["load.rs<br/>decode"]:::ours
+    stems["stems.rs<br/>4 parts, in the background"]:::ours
+    eng["engine.rs<br/>decks, sync, mixer"]:::ours
+    out["output.rs / asio.rs<br/>sound card or console"]:::output
+    screen -- actions --> ses
+    midi --> con -- the same actions --> ses
+    ses -- 30 times a second --> screen
+    ses -- lights --> con --> midi
+    ses -- queue --> eng --> out
+    song --> load --> eng
+    load --> stems --> eng
+    classDef ours fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef input fill:#ede9fe,stroke:#7c3aed,color:#3b0764
+    classDef gate fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef output fill:#dcfce7,stroke:#16a34a,color:#14532d
+```
+
+- **One truth for controls.** The screen and the console send the same actions to the `Session`, which
+  remembers where each knob and switch stands. The screen draws what the session says, so a fader moved on
+  the console moves on the screen too.
+- **The sound thread never waits.** `Engine::process` does not allocate, lock or read files. Commands
+  arrive through a queue and its state leaves through atomics. A test counts allocations.
+- **Stems** are split in blocks of about 10 seconds, the one nearest the playhead first. "Melody" is the
+  song minus the other three parts, so all four together are the original song.
+- **Consoles are taught, not guessed.** `live/src/console.rs` learns a control from what the console sends
+  when somebody uses it. The result is saved per console in the app's settings folder.
+- **Mix on console** sends each deck to its own output pair and hides the mixer on screen.
+- **Nothing is written to the music drive.** Grids found while playing are kept in the app's data folder.
+
 ## Where it is going
 
 ```mermaid

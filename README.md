@@ -27,6 +27,17 @@ It can also **prepare** the drive, in the app (step 4) or from the command line:
 play without one, unless you tick "Find the beats" (`--beats` on the command line): Tornamesa then listens to them and finds the beats itself.
 What comes next: [the plan](docs/RESEARCH.md#phased-plan).
 
+## Play live
+
+The **Play** screen is a DJ program with two decks. Open your music folder, double-click a song and play.
+- Stacked waveforms, beat sync, key lock, hot cues from Serato or rekordbox, loops and scratching.
+- **Stems**: turn the vocals, drums, bass or melody of a song on and off while it plays.
+- A mixer on screen, or "Mix on console" to send each deck to its own channel of a console.
+- **DJ consoles** over MIDI: pick yours, press "Set up" and Tornamesa asks for one control at a time.
+  Whatever you move on the console also moves on the screen.
+
+It has not been tried on a real console yet. Setting new cues and recording are not there yet.
+
 ## Three ways to prepare a drive
 
 - **Mixed** (default): uses your Serato cues and crates, then your rekordbox analysis, and analyses
@@ -77,6 +88,7 @@ beat (live drums, or an edit where the beat jumps) gets no grid, because a wrong
 
 ```
 npm install
+python scripts/fetch_models.py   # the stem models, 80 MB
 npm run tauri dev
 python scripts/verify.py
 ```
