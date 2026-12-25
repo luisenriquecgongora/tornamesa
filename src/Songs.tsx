@@ -22,7 +22,7 @@ export function Songs({ remote, library, reading, playingKey, loaded, load }: Pr
   const box = useRef<HTMLDivElement>(null);
   const songs = useMemo(() => (library ? pick(library.songs, list < 0 ? null : library.lists[list]?.songs ?? null, search, by, down) : []), [library, list, search, by, down]);
 
-  useEffect(() => setList(-1), [library]);
+  useEffect(() => setList(-1), [library?.songs]);
   useEffect(() => { setAt(0); box.current?.scrollTo(0, 0); }, [library, list, search, by, down]);
   useEffect(() => {
     if (!box.current) return;

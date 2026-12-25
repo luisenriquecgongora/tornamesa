@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { automix, automixNow, closeCard, consoleOpen, consolePorts, listCards, onConsoleBrowse, onConsoleLoad, loadSong, onGrid, onLibraryProgress, onLoaded, openCard, readLibrary, readNow, tellDeck, tellMixer } from "./liveApi";
 import { clock, DESK_START, mixOrder, moved } from "./live";
 import type { Card, DeckAction, DeckNow, Library, Loaded, Mark, MixerAction, Now, Song } from "./live";
+import { kept, lists, type OwnCrate } from "./crates";
 import { ConsoleSetup } from "./ConsoleSetup";
 import { Deck } from "./Deck";
 import { Knob } from "./Knob";
@@ -29,7 +30,7 @@ const PAD_KEYS = ["z", "x", "c", "v", "b", "n", "m", ","];
 const recall = (id: string) => localStorage.getItem(`tornamesa.${id}`) ?? "";
 const keep = (id: string, v: string) => localStorage.setItem(`tornamesa.${id}`, v);
 
-export function LiveView({ startFolder, playing, hidden }: { startFolder: string; hidden: boolean; playing: MutableRefObject<boolean> }) {
+export function LiveView({ startFolder, playing, hidden, own, refresh, onLibrary }: { startFolder: string; hidden: boolean; own: OwnCrate[]; refresh: number; onLibrary: (l: Library, folder: string) => void; playing: MutableRefObject<boolean> }) {
   // The list takes a second to arrive; the default card can be used at once.
   const [cards, setCards] = useState<Card[]>([{ id: "", name: "System default" }]);
   const [card, setCard] = useState(recall("card"));
@@ -154,8 +155,12 @@ export function LiveView({ startFolder, playing, hidden }: { startFolder: string
   const read = (from: string) => {
     setError("");
     setReading([0, 0]);
-    readLibrary(from).then((l) => { setLibrary(l); keep("folder", from); }).catch((e) => setError(String(e))).finally(() => setReading(null));
+    readLibrary(from).then((l) => { l.songs.forEach((s) => { s.genre ||= kept<Record<string, string>>("genres", {})[s.path] ?? ""; }); setLibrary(l); onLibrary(l, from); keep("folder", from); }).catch((e) => setError(String(e))).finally(() => setReading(null));
   };
+
+  // Songs moved or were analysed: read them again.
+  useEffect(() => { if (refresh && recall("folder")) read(recall("folder")); }, [refresh]);
+  const all = useMemo(() => library && { ...library, lists: [...lists(own, library.songs, Date.now() / 1000), ...library.lists] }, [library, own]);
 
   const load = useCallback(async (song: Song, wanted?: number) => {
     if (!latest.current.sound && !(await turnOn.current())) return;
@@ -249,8 +254,8 @@ export function LiveView({ startFolder, playing, hidden }: { startFolder: string
         ))}
         {!ownMixer && <Mixer desk={desk} levels={decks.map((d) => d.level)} phones={phones} tellDeck={sound ? tell : () => {}} tell={sound ? mixer : () => {}} />}
       </div>
-      <Sampler handle={sampler} sound={!!sound} on={now?.pads ?? []} volume={desk.sampler} chosen={() => remote.current?.chosen()} turnOn={() => turnOn.current()} setVolume={(v) => turn("sampler", v)} onError={setError} />
-      <Songs remote={remote} library={library} reading={reading ? `Reading your songs… ${reading[1] ? `${reading[0]} of ${reading[1]}` : ""}` : ""} load={load} loaded={slots.map((s) => s.loaded?.path ?? null)} playingKey={lead >= 0 ? slots[lead].song?.key ?? null : null} />
+      <Sampler key={refresh} handle={sampler} sound={!!sound} on={now?.pads ?? []} volume={desk.sampler} chosen={() => remote.current?.chosen()} turnOn={() => turnOn.current()} setVolume={(v) => turn("sampler", v)} onError={setError} />
+      <Songs remote={remote} library={all} reading={reading ? `Reading your songs… ${reading[1] ? `${reading[0]} of ${reading[1]}` : ""}` : ""} load={load} loaded={slots.map((s) => s.loaded?.path ?? null)} playingKey={lead >= 0 ? slots[lead].song?.key ?? null : null} />
       <p className="keys">Keys &nbsp; Deck 1: <b>A</b> play <b>S</b> cue <b>D</b> sync <b>1–4</b> hot cues &nbsp;·&nbsp; Deck 2: <b>L</b> play <b>K</b> cue <b>J</b> sync <b>7–0</b> hot cues &nbsp;·&nbsp; Pads: <b>Z</b> to <b>,</b> &nbsp;·&nbsp; List: <b>↑↓</b> choose <b>Enter</b> load <b>Shift ←→</b> load on that deck</p>
     </div>
   );

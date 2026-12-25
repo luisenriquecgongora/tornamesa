@@ -33,3 +33,24 @@ export const automixNow = () => invoke<void>("automix_now");
 export const onLoaded = (cb: (deck: number, song: Loaded) => void): Promise<UnlistenFn> => listen<[number, Loaded]>("live-loaded", (e) => cb(...e.payload));
 export const tellPad = (pad: number, action: PadAction) => invoke<void>("live_pad", { pad, action });
 export const loadPad = (pad: number, path: string) => invoke<void>("live_pad_load", { pad, path });
+
+// Macros: src-tauri/src/macros.rs. Nothing moves before macroApply.
+export type MacroKind = "genre" | "bpm" | "artist" | "year" | "added" | "names";
+export interface Preview { moves: { from: string; to: string }[]; stay: number; unknown: number; pioneer: boolean; serato: boolean }
+export interface Done { moved: number; failed: string[]; empty: string[]; paths: [string, string][] }
+export interface Copies { exact: boolean; files: { path: string; size: number }[] }
+export const macroPlan = (folder: string, kind: MacroKind, genres: Record<string, string>) => invoke<Preview>("macro_plan", { folder, kind, genres });
+export const macroApply = (without: string[]) => invoke<Done>("macro_apply", { without });
+export const macroLast = (folder: string) => invoke<number | null>("macro_last", { folder });
+export const macroUndo = (folder: string) => invoke<Done>("macro_undo", { folder });
+export const macroRemoveEmpty = (folder: string, folders: string[]) => invoke<number>("macro_remove_empty", { folder, folders });
+export const macroCopies = (folder: string) => invoke<Copies[]>("macro_copies", { folder });
+export const macroSetAside = (folder: string, paths: string[]) => invoke<Done>("macro_set_aside", { folder, paths });
+export interface AnalyzeNow { done: number; total: number; waiting: boolean; finished: boolean }
+export const analyzeAll = (folder: string) => invoke<void>("analyze_all", { folder });
+export const onAnalyze = (cb: (p: AnalyzeNow) => void): Promise<UnlistenFn> => listen<AnalyzeNow>("analyze", (e) => cb(e.payload));
+
+// The optional AI helper, on this computer only: src-tauri/src/brain.rs.
+export interface BrainPlace { url: string; token: string }
+export const brainModels = (place: BrainPlace) => invoke<{ name: string; size: number }[]>("brain_models", { place });
+export const brainAsk = (place: BrainPlace, model: string, system: string, prompt: string, schema: unknown) => invoke<string>("brain_ask", { place, model, system, prompt, schema });

@@ -57,3 +57,18 @@ progress { width: 100%; max-width: 640px; margin-top: 12px; accent-color: var(--
 .files { max-height: 260px; overflow: auto; font-size: 13px; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); }
+.macros { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); }
+.macros nav { background: #0E1012; border-right: 1px solid var(--line); padding: 8px; display: grid; gap: 3px; align-content: start; }
+.macros nav button { text-align: left; display: grid; background: none; border-color: transparent; padding: 8px 10px; } .macros nav span, .choices span { color: var(--mute); font-size: 12px; }
+.macros button.on { background: #0D3557; border-color: var(--accent); }
+.macros section { overflow: auto; padding: 14px 20px; max-width: 1100px; } .macros section > * { margin-top: 0; margin-bottom: 12px; }
+.macros .muted { color: var(--mute); } .macros h3 { margin: 16px 0 6px; font-size: 14px; }
+.macros button { font-size: 13px; padding: 6px 12px; } .macros fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; } .choices button { display: grid; text-align: left; }
+.notice { display: flex; align-items: center; gap: 10px; border: 1px solid var(--amber); padding: 8px 12px; } .notice span { flex: 1; }
+.moves { max-height: 45vh; overflow: auto; border: 1px solid var(--line); background: #0E1012; font-size: 12px; }
+.moves label { display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 3px 8px; align-items: center; } .moves label:hover { background: var(--raised); }
+.moves span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .moves span:last-child { color: var(--accent); } .moves legend { color: var(--mute); padding: 6px 8px 2px; }
+.rule { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; align-items: end; } .rule label { display: grid; gap: 3px; font-size: 12px; color: var(--mute); } .rule p { margin: 0; }
+.macros input:not([type=checkbox]), .macros select, .macros textarea { background: #050607; border: 1px solid var(--line); border-radius: 2px; color: var(--ink); padding: 6px 8px; font: 13px "Segoe UI", sans-serif; width: 100%; box-sizing: border-box; }
+.macros progress { width: 100%; accent-color: var(--accent); }

@@ -7,6 +7,9 @@ import { MODES, SUPPORT, sortDrives, type Drive, type Mode } from "./drives";
 import { formatBytes } from "./format";
 import { LiveView } from "./LiveView";
 import { TitleBar } from "./TitleBar";
+import { Macros } from "./Macros";
+import { keepAs, kept, type OwnCrate } from "./crates";
+import type { Library } from "./live";
 
 export default function App() {
   const [drives, setDrives] = useState<Drive[] | null>(null);
@@ -18,7 +21,10 @@ export default function App() {
   const [busy, setBusy] = useState<[number, number] | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [writing, setWriting] = useState(false);
-  const [view, setView] = useState<"prepare" | "play">("play");
+  const [view, setView] = useState<"prepare" | "macros" | "play">("play");
+  const [library, setLibrary] = useState<{ songs: Library["songs"]; folder: string } | null>(null);
+  const [own, setOwn] = useState<OwnCrate[]>(() => kept("crates", []));
+  const [reads, setReads] = useState(0);
 
   useEffect(() => { if (picked) setFolder(defaultFolder(picked)); }, [picked]);
   // A scan only describes the choices it was made with.
@@ -55,7 +61,7 @@ export default function App() {
   const playing = useRef(false);
   const tabs = (
     <div className="tabs" role="tablist">
-      {([["play", "PLAY"], ["prepare", "PREPARE USB"]] as const).map(([id, label]) => (
+      {([["play", "PLAY"], ["macros", "MACROS"], ["prepare", "PREPARE USB"]] as const).map(([id, label]) => (
         <button key={id} role="tab" aria-selected={view === id} disabled={locked} onClick={() => setView(id)}>{label}</button>
       ))}
     </div>
@@ -66,7 +72,8 @@ export default function App() {
     <div className="window">
       {bar}
       {/* Stays alive behind the other screen: preparing a drive must not stop the music. */}
-      <LiveView startFolder={folder} playing={playing} hidden={view !== "play"} />
+      <LiveView startFolder={folder} playing={playing} hidden={view !== "play"} own={own} refresh={reads} onLibrary={(l, f) => setLibrary({ songs: l.songs, folder: f })} />
+      <Macros hidden={view !== "macros"} library={library} own={own} setOwn={(o) => { setOwn(o); keepAs("crates", o); }} reload={() => { setOwn(kept("crates", [])); setReads((r) => r + 1); }} />
       <div className="page" hidden={view !== "prepare"}><div className="app">
       <header>
         <h1>Prepare a USB drive</h1>
