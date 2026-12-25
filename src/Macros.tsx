@@ -40,12 +40,16 @@ export function Macros({ hidden, library, own, setOwn, reload }: Props) {
     setError(""); setNote(""); setBusy(what);
     try { return await f(); } catch (e) { setError(String(e instanceof Error ? e.message : e)); return null; } finally { setBusy(""); }
   };
+  const here = useRef(folder);
+  here.current = folder;
   const finished = (d: Done | null, words: string) => {
     if (d) {
       // Crates, pads and accepted genres keep pointing at the songs.
       for (const id of ["crates", "pads", "genres"]) { const v = kept<unknown>(id, null); if (v) keepAs(id, follow(v, d.paths)); }
-      setEmpty(d.empty);
-      setNote(`${words} ${d.moved} songs.${d.failed.length ? ` ${d.failed.length} stayed where they were: ${d.failed.slice(0, 3).join("; ")}` : ""}`);
+      // Another folder may have been opened while the songs moved.
+      const same = here.current === folder;
+      if (same) setEmpty(d.empty);
+      setNote(`${words} ${d.moved} songs${same ? "" : ` in ${folder}`}.${d.failed.length ? ` ${d.failed.length} stayed where they were: ${d.failed.slice(0, 3).join("; ")}` : ""}`);
       reload();
     }
     look();
