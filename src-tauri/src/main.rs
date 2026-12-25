@@ -5,6 +5,7 @@
 mod anlz;
 mod audio;
 mod beats;
+mod console;
 mod drives;
 mod export;
 mod key;
@@ -234,6 +235,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Running::default())
         .manage(live::Live::default())
+        .manage(console::Console::default())
         .invoke_handler(tauri::generate_handler![
             drives,
             scan,
@@ -244,10 +246,17 @@ fn main() {
             live::live_cards,
             live::live_open,
             live::live_close,
+            live::live_cover,
             live::live_load,
             live::live_deck,
             live::live_mixer,
-            live::live_state
+            live::live_state,
+            console::console_ports,
+            console::console_open,
+            console::console_state,
+            console::console_learn,
+            console::console_heard,
+            console::console_forget
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tornamesa");
