@@ -93,17 +93,17 @@ impl Deck {
     }
 
     pub fn beat(&self) -> Option<f64> {
-        self.track.as_ref()?.grid.beat_at(self.seconds())
+        self.track.as_ref()?.grid()?.beat_at(self.seconds())
     }
 
     /// The song's own tempo here, without the deck's speed.
     pub fn bpm(&self) -> Option<f64> {
-        self.track.as_ref()?.grid.bpm_at(self.seconds())
+        self.track.as_ref()?.grid()?.bpm_at(self.seconds())
     }
 
     /// The closest beat to a position, when quantize is on and there is a grid.
     fn snap(&self, pos: f64) -> f64 {
-        let beat = self.track.as_ref().filter(|_| self.quantize).and_then(|t| t.grid.nearest(pos / t.rate as f64));
+        let beat = self.track.as_ref().filter(|_| self.quantize).and_then(|t| t.grid()?.nearest(pos / t.rate as f64));
         beat.filter(|b| *b >= 0.0).map_or(pos, |s| self.frames(s))
     }
 
@@ -127,9 +127,9 @@ impl Deck {
     /// Hot cue: with quantize on, a playing deck stays on the beat it was on.
     pub fn jump(&mut self, s: f64) {
         let mut to = self.frames(s);
-        if let (true, true, Some(t), Some(now)) = (self.quantize, self.playing, &self.track, self.beat()) {
+        if let (true, true, Some(grid), Some(now)) = (self.quantize, self.playing, self.track.as_ref().and_then(|t| t.grid()), self.beat()) {
             let off = now - now.round();
-            if let Some(there) = t.grid.beat_at(s).and_then(|b| t.grid.time_of(b + off)) {
+            if let Some(there) = grid.beat_at(s).and_then(|b| grid.time_of(b + off)) {
                 to = self.frames(there);
             }
         }
@@ -139,7 +139,7 @@ impl Deck {
 
     /// Moves by a number of beats.
     pub fn skip_beats(&mut self, beats: f64) {
-        let to = self.track.as_ref().zip(self.beat()).and_then(|(t, b)| t.grid.time_of(b + beats));
+        let to = self.track.as_ref().zip(self.beat()).and_then(|(t, b)| t.grid()?.time_of(b + beats));
         if let Some(to) = to {
             self.looping = None;
             self.seek(to);
@@ -185,7 +185,8 @@ impl Deck {
     pub fn loop_beats(&mut self, beats: f64) {
         let Some(t) = &self.track else { return };
         let start = self.snap(self.pos);
-        let end = t.grid.beat_at(start / t.rate as f64).and_then(|b| t.grid.time_of(b + beats));
+        let Some(grid) = t.grid() else { return };
+        let end = grid.beat_at(start / t.rate as f64).and_then(|b| grid.time_of(b + beats));
         if let Some(end) = end.map(|s| s * t.rate as f64).filter(|e| *e <= t.len() as f64) {
             self.looping = Some((start, end));
         }

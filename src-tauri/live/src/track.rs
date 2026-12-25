@@ -21,15 +21,29 @@ pub const BLOCK: usize = 448 << 10;
 
 pub struct Track {
     pub rate: u32,
-    pub grid: Grid,
+    grid: OnceLock<Grid>,
     sound: Vec<Frame>,
     stems: Vec<OnceLock<Box<[Parts]>>>,
 }
 
 impl Track {
+    /// An empty grid means "not known yet": see [`Track::set_grid`].
     pub fn new(rate: u32, sound: Vec<Frame>, grid: Grid) -> Self {
+        let known = OnceLock::new();
+        if !grid.is_empty() {
+            let _ = known.set(grid);
+        }
         let stems = (0..sound.len().div_ceil(BLOCK)).map(|_| OnceLock::new()).collect();
-        Track { rate, grid, sound, stems }
+        Track { rate, grid: known, sound, stems }
+    }
+
+    pub fn grid(&self) -> Option<&Grid> {
+        self.grid.get()
+    }
+
+    /// Adds the grid of a song that was loaded without one, also while it plays.
+    pub fn set_grid(&self, grid: Grid) -> bool {
+        !grid.is_empty() && self.grid.set(grid).is_ok()
     }
 
     pub fn sound(&self) -> &[Frame] {
