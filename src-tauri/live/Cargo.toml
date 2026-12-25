@@ -9,3 +9,6 @@ publish = false
 [dependencies]
 rtrb = "0.3"
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "wav", "aiff", "flac", "pcm", "adpcm"] }
+realfft = "3.5"
+rten = "0.28"
+rten-tensor = "0.28"

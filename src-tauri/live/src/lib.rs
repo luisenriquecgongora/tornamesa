@@ -6,6 +6,7 @@ pub mod engine;
 pub mod grid;
 pub mod load;
 pub mod mixer;
+pub mod stems;
 pub mod track;
 
 pub use engine::{engine, Cmd, Control, DeckCmd, Engine, Output, DECKS};
