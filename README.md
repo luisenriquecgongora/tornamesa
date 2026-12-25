@@ -35,6 +35,8 @@ What comes next: [the plan](docs/RESEARCH.md#phased-plan).
 - **Automatic:** for plain downloaded files with no DJ software data. Makes one playlist per
   folder and uses the BPM and key already in the files' ordinary tags. Add `--beats` for beat grids.
 
+In every mode, a track with no key in its tags gets one from its sound when the key is clear.
+
 ## Which players
 
 | Drive format | Players that read it |

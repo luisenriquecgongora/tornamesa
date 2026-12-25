@@ -54,6 +54,7 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 | `src-tauri/src/anlz.rs` | Writes ANLZ analysis files; grid and cue conversion. |
 | `src-tauri/src/waveform.rs` | Decodes audio and computes the players' waveforms. |
 | `src-tauri/src/beats.rs` | Finds beat grids from the sound (Beat This! model in `src-tauri/models/`). |
+| `src-tauri/src/key.rs` | Finds the musical key from the sound. |
 | `src-tauri/src/pdb.rs` | Writes export.pdb / exportExt.pdb (defaults in `pdb_defaults.rs`, generated). |
 | `src-tauri/src/export.rs` | "Prepare": writes the drive's `PIONEER` folder; preview by default. |
 | `src-tauri/src/tracks.rs` | The read-only scan: sources per mode, playlists, report. |

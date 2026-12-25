@@ -32,7 +32,8 @@ flowchart LR
     music --> wave["waveform.rs<br/>decode · measure"]:::ours
     wave -- "sound, with --beats" --> beats["beats.rs<br/>tempo and beat positions<br/>(Beat This! model)"]:::ours
     beats <--> saved["Drive: .tornamesa/<br/>beats already found"]:::output
-    audio & tags & rb & wave & beats --> prep
+    wave -- "sound, when no key is tagged" --> key["key.rs<br/>musical key"]:::ours
+    audio & tags & rb & wave & beats & key --> prep
     prep --> anlzw["anlz.rs<br/>ANLZ0000.DAT / .EXT"]:::ours
     prep --> pdbw["pdb.rs<br/>export.pdb · exportExt.pdb"]:::ours
     anlzw & pdbw --> drive["Drive: PIONEER/ only"]:::output
@@ -77,7 +78,11 @@ flowchart LR
   rest only when those do not clearly agree. A tag at half or double the tempo decides between the two.
   Results are appended to `.tornamesa/beats.jsonl` one by one, so a stopped run continues. The model runs
   one part at a time, on every core, to keep memory low. A preview only uses results already saved.
-  Not covered yet: tracks whose beat jumps at an edit, and key detection.
+  Not covered yet: tracks whose beat jumps at an edit.
+- `key.rs` finds the key of a track that has none in its tags. It adds up how strongly each of the 12
+  notes sounds and picks the major or minor key that fits best, or none when the fit is weak. It is
+  quick, so it always runs, in previews too. Against 187 tracks with Serato keys, 4 in 5 get a key: about
+  two thirds of those are the same as Serato's, and 94% mix well with it.
 
 ## Where it is going
 
@@ -88,7 +93,7 @@ flowchart LR
     rb["rekordbox library on this PC<br/>read only"]:::input
     mode{"Mode<br/>Mixed · From Serato · Automatic"}:::gate
     scan["Track scan<br/>(phase 2)"]:::ours
-    ana["Own analysis<br/>beats, waveforms; key later<br/>(phase 5)"]:::ours
+    ana["Own analysis<br/>beats, key, waveforms<br/>(phase 5)"]:::ours
     anlz["PIONEER/USBANLZ<br/>.DAT .EXT .2EX (phase 3)"]:::output
     pdb["PIONEER/rekordbox<br/>export.pdb + exportExt.pdb (phase 4)"]:::output
     one["exportLibrary.db<br/>OneLibrary, experimental (phase 7)"]:::output
