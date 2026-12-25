@@ -38,11 +38,15 @@ export function Sampler({ handle, sound, on, volume, chosen, turnOn, setVolume, 
   const load = (i: number, p: PadSound) => loadPad(i, p.path).then(() => tellPad(i, { do: "loop", value: p.round }));
 
   // The engine holds one bank: fill it when the sound comes on and when another bank is chosen.
+  const shown = useRef(bank);
   useEffect(() => {
+    // Pads are empty when the sound comes on. Clearing them then could wipe a sound that is just arriving.
+    const other = shown.current !== bank;
+    shown.current = bank;
     if (!sound) return;
     latest.current.forEach((p, i) => {
       if (p) load(i, p).catch((e) => onError(`${p.name}: ${e}`));
-      else tellPad(i, { do: "clear" }).catch(() => {});
+      else if (other) tellPad(i, { do: "clear" }).catch(() => {});
     });
   }, [sound, bank]);
 
