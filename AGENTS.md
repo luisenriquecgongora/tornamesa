@@ -28,7 +28,7 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 ### 3. Conventional commits
 `<type>(<scope>): <imperative subject under 50 chars>`
 - Types: `feat`, `fix`, `refactor`, `perf`, `chore`, `test`, `docs`, `build`, `ci`.
-- Scopes: `ui`, `scan`, `export`, `analysis`, `tauri`, `docs`, `ci`, `deps`, `config`.
+- Scopes: `ui`, `scan`, `export`, `analysis`, `tauri`, `docs`, `ci`, `deps`, `config`, `live`.
 - Never mention AI, LLMs or prompt tools in commit messages; no AI co-author trailers.
 
 ### 4. Commit granularity

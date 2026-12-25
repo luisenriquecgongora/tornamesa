@@ -62,7 +62,7 @@ jobs:
           mkdir -p ../dist
           # Release bumps change Cargo.toml only; align the app's own lock line first.
           python3 ../scripts/sync_lock_version.py ..
-          cargo test --locked
+          cargo test --locked --workspace
 
   secret-scan:
     name: Secret scan
