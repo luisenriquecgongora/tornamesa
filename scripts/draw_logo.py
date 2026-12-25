@@ -45,7 +45,7 @@ surf(np.array(H),'horn',lambda u,v:u)
 V=rot('x',.36)@rot('y',-.42)
 def proj(p):
     q=(V@(p-np.array([.12,.97,0])).T).T; z=9.0-q[:,2]; f=9.0/z
-    return np.stack([S/2+q[:,0]*f*S*.180,S/2-q[:,1]*f*S*.212],1),q[:,2]
+    return np.stack([S/2+q[:,0]*f*S*.194,S/2-q[:,1]*f*S*.194],1),q[:,2]
 def mix(a,b,t): return tuple(int(a[i]+(b[i]-a[i])*max(0,min(1,t))) for i in range(3))
 CY,BL,PK,WH=(64,224,255),(38,110,255),(255,70,170),(235,250,255)
 img=Image.new('RGBA',(S,S),(0,0,0,0)); d=ImageDraw.Draw(img)
