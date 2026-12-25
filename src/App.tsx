@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { listDrives, onScanProgress, scanFolder } from "./api";
 import { defaultFolder, type Report } from "./scan";
 import { ScanResults } from "./ScanResults";
+import { PreparePanel } from "./PreparePanel";
 import { MODES, SUPPORT, sortDrives, type Drive, type Mode } from "./drives";
 import { formatBytes } from "./format";
 import { DeckLogo } from "./Logo";
@@ -15,18 +16,23 @@ export default function App() {
   const [rbXml, setRbXml] = useState("");
   const [busy, setBusy] = useState<[number, number] | null>(null);
   const [report, setReport] = useState<Report | null>(null);
+  const [writing, setWriting] = useState(false);
 
   useEffect(() => { if (picked) setFolder(defaultFolder(picked)); }, [picked]);
+  // A scan only describes the choices it was made with.
+  useEffect(() => setReport(null), [folder, mode, rbXml]);
   useEffect(() => {
     const off = onScanProgress((done, total) => setBusy([done, total]));
     return () => { off.then((f) => f()); };
   }, []);
 
+  const xml = mode === "mixed" ? rbXml : "";
+  const locked = !!busy || writing;
   const scan = () => {
     setError("");
     setReport(null);
     setBusy([0, 0]);
-    scanFolder(folder, mode, mode === "mixed" ? rbXml : "")
+    scanFolder(folder, mode, xml)
       .then(setReport)
       .catch((e) => setError(String(e)))
       .finally(() => setBusy(null));
@@ -60,7 +66,7 @@ export default function App() {
           {drives?.map((d) => {
             const s = SUPPORT[d.support];
             return (
-              <button key={d.mount} className={`drive ${picked === d.mount ? "on" : ""}`} disabled={d.support === "none"} onClick={() => setPicked(d.mount)}>
+              <button key={d.mount} className={`drive ${picked === d.mount ? "on" : ""}`} disabled={d.support === "none" || locked} onClick={() => setPicked(d.mount)}>
                 <b>{d.mount} {d.name || "Drive"}</b>
                 <span className="muted">{d.fileSystem} · {formatBytes(d.total)} · {formatBytes(d.free)} free</span>
                 <span className={s.tone}>{s.label}</span>
@@ -77,7 +83,7 @@ export default function App() {
         <div className="modes">
           {MODES.map((m) => (
             <label key={m.id} className={`mode ${mode === m.id ? "on" : ""}`}>
-              <input type="radio" name="mode" checked={mode === m.id} onChange={() => setMode(m.id)} />
+              <input type="radio" name="mode" disabled={locked} checked={mode === m.id} onChange={() => setMode(m.id)} />
               <b>{m.title}</b>
               <span className="muted">{m.detail}</span>
             </label>
@@ -88,18 +94,22 @@ export default function App() {
       <section>
         <h2>3. Scan the tracks</h2>
         <div className="form">
-          <label>Music folder<input id="folder" value={folder} onChange={(e) => setFolder(e.target.value)} /></label>
+          <label>Music folder<input id="folder" disabled={locked} value={folder} onChange={(e) => setFolder(e.target.value)} /></label>
           {mode === "mixed" && (
             <label>rekordbox XML (optional)
-              <input id="rbxml" placeholder="rekordbox: File > Export Collection in xml format" value={rbXml} onChange={(e) => setRbXml(e.target.value)} />
+              <input id="rbxml" disabled={locked} placeholder="rekordbox: File > Export Collection in xml format" value={rbXml} onChange={(e) => setRbXml(e.target.value)} />
             </label>
           )}
-          <button className="primary" disabled={!folder || !!busy} onClick={scan}>{busy ? "Scanning…" : "Scan"}</button>
+          <button className="primary" disabled={!folder || locked} onClick={scan}>{busy ? "Scanning…" : "Scan"}</button>
         </div>
         {busy && busy[1] > 0 && <progress value={busy[0]} max={busy[1]} />}
-        <p className="muted">Read-only: nothing on the drive changes. Writing the PIONEER folder comes in the next versions.</p>
+        <p className="muted">Read-only: nothing on the drive changes until you say so in step 4.</p>
         {report && <ScanResults r={report} />}
       </section>
+
+      {report && report.tracks > 0 && (
+        <PreparePanel scan={report} folder={folder} mode={mode} rbXml={xml} onBusy={setWriting} />
+      )}
     </div>
   );
 }

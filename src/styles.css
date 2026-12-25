@@ -21,7 +21,12 @@ button.primary { background: var(--teal); border-color: var(--teal); color: #042
 .bad { color: var(--red); }
 .form { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); max-width: 640px; }
 .form label { display: grid; gap: 4px; color: var(--mute); }
-input:not([type=radio]) { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font: inherit; }
+input:not([type=radio], [type=checkbox]) { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font: inherit; }
+.form .tick { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; color: var(--ink); cursor: pointer; }
+.tick input { margin-top: 4px; accent-color: var(--teal); }
+.plan { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.form p, .form h3 { margin: 0; }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .form button { justify-self: start; }
 progress { width: 100%; max-width: 640px; margin-top: 12px; accent-color: var(--teal); }
 .results { margin-top: 18px; display: grid; gap: 8px; }
