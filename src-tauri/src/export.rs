@@ -241,10 +241,7 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
     let use_rekordbox = mode == Mode::Mixed;
     let library = if use_serato { serato::read_library(&root) } else { serato::Library::default() };
     let rb: RbLibrary = match (&opts.scan.rekordbox_xml, use_rekordbox) {
-        (Some(p), true) => {
-            let xml = std::fs::read_to_string(p).map_err(|e| format!("could not read {}: {e}", p.display()))?;
-            rekordbox_xml::parse(&xml)
-        }
+        (Some(p), true) => rekordbox_xml::read(p)?,
         _ => RbLibrary::default(),
     };
     let rb_index = rb.by_name_and_size();

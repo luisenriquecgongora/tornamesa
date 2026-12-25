@@ -27,6 +27,8 @@ pub struct Mark {
     pub end_s: Option<f64>,
     /// -1 memory cue, 0.. hot cue A, B, ...
     pub num: i32,
+    /// Hot cue colour; memory cues have none.
+    pub rgb: Option<[u8; 3]>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -144,7 +146,15 @@ fn num(a: &HashMap<String, String>, k: &str) -> Option<f64> {
     a.get(k).and_then(|v| v.trim().parse::<f64>().ok())
 }
 
-pub fn parse(xml: &str) -> RbLibrary {
+/// Reads the XML file at `path`; the error says which file and what to do.
+pub fn read(path: &std::path::Path) -> Result<RbLibrary, String> {
+    let xml = std::fs::read_to_string(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+    parse(&xml).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Fails on anything but a complete rekordbox export: half a library must not pass for a whole one.
+pub fn parse(xml: &str) -> Result<RbLibrary, String> {
+    let mut complete = false;
     let mut reader = Reader::from_str(xml);
     let mut lib = RbLibrary::default();
     let mut in_collection = false;
@@ -153,7 +163,8 @@ pub fn parse(xml: &str) -> RbLibrary {
     let mut open_playlist: Option<RbPlaylist> = None;
     loop {
         let ev = match reader.read_event() {
-            Ok(Event::Eof) | Err(_) => break,
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(format!("damaged rekordbox XML ({e}); export it from rekordbox again")),
             Ok(ev) => ev,
         };
         let (e, empty) = match &ev {
@@ -161,6 +172,7 @@ pub fn parse(xml: &str) -> RbLibrary {
             Event::Empty(e) => (Some(e.clone()), true),
             Event::End(end) => {
                 match end.name().as_ref() {
+                    "DJ_PLAYLISTS" => complete = true,
                     "COLLECTION" => in_collection = false,
                     "TRACK" if in_collection => {
                         if let Some(t) = current.take() {
@@ -217,6 +229,10 @@ pub fn parse(xml: &str) -> RbLibrary {
                             start_s,
                             end_s: num(&a, "End"),
                             num: num(&a, "Num").unwrap_or(-1.0) as i32,
+                            rgb: match (num(&a, "Red"), num(&a, "Green"), num(&a, "Blue")) {
+                                (Some(r), Some(g), Some(b)) => Some([r as u8, g as u8, b as u8]),
+                                _ => None,
+                            },
                         });
                     }
                 }
@@ -246,7 +262,10 @@ pub fn parse(xml: &str) -> RbLibrary {
             _ => {}
         }
     }
-    lib
+    if !complete {
+        return Err("not a complete rekordbox XML export (rekordbox: File > Export Collection in xml format)".into());
+    }
+    Ok(lib)
 }
 
 #[cfg(test)]
@@ -279,7 +298,7 @@ pub(crate) mod tests {
 
     #[test]
     fn tracks_keep_grid_cues_and_decoded_location() {
-        let lib = parse(XML);
+        let lib = parse(XML).unwrap();
         assert_eq!(lib.tracks.len(), 2);
         let t = &lib.tracks[0];
         assert_eq!(t.name, "Song & Co");
@@ -289,20 +308,29 @@ pub(crate) mod tests {
         assert_eq!(t.tempos, vec![Tempo { start_s: 0.025, bpm: 124.0, beat: 1 }]);
         assert_eq!(t.marks.len(), 2);
         assert_eq!(t.marks[1].end_s, Some(17.7));
+        assert_eq!((t.marks[0].rgb, t.marks[1].rgb), (Some([40, 226, 20]), None));
         assert!(lib.tracks[1].tempos.is_empty());
     }
 
     #[test]
     fn playlists_are_named_by_their_folder_path() {
-        let lib = parse(XML);
+        let lib = parse(XML).unwrap();
         assert_eq!(lib.playlists.len(), 1);
         assert_eq!(lib.playlists[0].name, "Gigs / Friday");
         assert_eq!(lib.playlists[0].tracks, vec!["12", "11"]);
     }
 
     #[test]
+    fn broken_cut_or_unrelated_files_are_refused() {
+        assert!(parse(&XML[..XML.len() / 2]).is_err(), "a file cut in half");
+        assert!(parse(&XML.replace("</COLLECTION>", "</WRONG>")).unwrap_err().contains("damaged"));
+        assert!(parse("<html></html>").unwrap_err().contains("not a complete rekordbox XML"));
+        assert!(parse("").is_err());
+    }
+
+    #[test]
     fn moved_files_match_by_name_and_size() {
-        let lib = parse(XML);
+        let lib = parse(XML).unwrap();
         let idx = lib.by_name_and_size();
         assert_eq!(idx.get(&("song one.mp3".to_string(), 1234)), Some(&0));
     }
