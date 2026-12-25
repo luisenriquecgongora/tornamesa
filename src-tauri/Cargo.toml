@@ -40,6 +40,8 @@ rekordcrate = { version = "0.3.0", default-features = false }
 
 # The beat model does heavy arithmetic: unoptimised, one song would take minutes in tests.
 [profile.dev.package]
+# Its tests play minutes of sound.
+tornamesa-live = { opt-level = 3 }
 rten = { opt-level = 3 }
 rten-base = { opt-level = 3 }
 rten-gemm = { opt-level = 3 }
