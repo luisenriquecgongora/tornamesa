@@ -12,10 +12,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Mode {
     /// Serato first, then rekordbox, then our own analysis.
+    #[default]
     Mixed,
     /// Serato data as it is; our own analysis only where Serato has none.
     Serato,
@@ -162,6 +163,7 @@ pub struct Report {
     pub seconds: f64,
 }
 
+#[derive(Default)]
 pub struct Options {
     pub folder: PathBuf,
     pub mode: Mode,
