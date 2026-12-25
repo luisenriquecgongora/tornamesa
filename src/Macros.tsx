@@ -66,7 +66,7 @@ export function Macros({ hidden, library, own, setOwn, reload }: Props) {
           <>
             <p className="muted">{songs.length} songs in {folder}</p>
             {!!undoable && <p className="notice"><span>The last change moved {undoable} songs.</span><button disabled={!!busy} onClick={() => run("Putting everything back…", () => macroUndo(folder)).then((d) => finished(d, "Put back"))}>Undo it</button></p>}
-            {!!empty.length && <p className="notice"><span>{empty.length} folders are empty now.</span><button onClick={() => run("", () => macroRemoveEmpty(folder, empty)).then((n) => { if (n !== null) { setEmpty([]); setNote(`Removed ${n} empty folders.`); } })}>Remove the empty folders</button></p>}
+            {!!empty.length && <p className="notice"><span>{empty.length === 1 ? "1 folder is" : `${empty.length} folders are`} empty now.</span><button onClick={() => run("", () => macroRemoveEmpty(folder, empty)).then((n) => { if (n !== null) { setEmpty([]); setNote(`Removed ${n} empty folders.`); } })}>Remove the empty folders</button></p>}
             {busy && <p role="status">{busy}</p>}
             {note && <p className="good" role="status">{note}</p>}
             {error && <p className="bad" role="alert">{error}</p>}
@@ -219,9 +219,11 @@ function Helper({ songs, busy, run, own, setOwn, reload, setNote }: Shared & { o
   }
   const question = (prompt: string, schema: unknown) => brainAsk(SYSTEM, prompt, schema);
   /** Frees the memory when a job ends, however it ends. */
-  const job = async (f: () => Promise<unknown>) => { try { await f(); } finally { await brainDone().catch(() => {}); look(); } };
+  const job = async (f: () => Promise<unknown>) => { try { await f(); } finally { await brainDone().catch(() => {}); brainState().then(setBrain).catch(() => {}); } };
+  // Reading a model from the drive is most of the wait.
+  const thinking = brain?.loaded ? "Thinking…" : "Loading the model and thinking… The first answer can take a minute.";
   const first = (f: () => Promise<unknown>) => setAsk(() => () => { job(f); });
-  const makeCrate = () => run("Thinking…", async () => readWish(await question(wishPrompt(wish, songs), wishSchema(songs)), songs)).then((r) => { if (r) { setLeft(new Set()); setCrate({ name: r.wish.name, songs: r.songs, rule: r.wish }); } });
+  const makeCrate = () => run(thinking, async () => readWish(await question(wishPrompt(wish, songs), wishSchema(songs)), songs)).then((r) => { if (r) { setLeft(new Set()); setCrate({ name: r.wish.name, songs: r.songs, rule: r.wish }); } });
   const missing = songs.filter((s) => !s.genre?.trim());
   const findGenres = async () => {
     const names = [...new Set([...genresOf(songs), ...COMMON])];
@@ -268,7 +270,7 @@ function Helper({ songs, busy, run, own, setOwn, reload, setNote }: Shared & { o
           <p className="muted">{missing.length} songs have no genre. The AI guesses from artist and title and is often wrong, so check the list. Accepted genres are kept in Tornamesa; your files do not change.</p>
           <button className="primary" disabled={!missing.length} onClick={() => first(findGenres)}>Suggest genres</button>
           <h3>Folder arrangement</h3>
-          <button className="primary" onClick={() => first(() => run("Thinking…", async () => readArrangement(await question(arrangePrompt(songs), arrangeSchema))).then((r) => r && setAdvice(`${ARRANGE.find((a) => a[0] === r.by)?.[1]}: ${r.why}`)))}>Suggest an arrangement</button>
+          <button className="primary" onClick={() => first(() => run(thinking, async () => readArrangement(await question(arrangePrompt(songs), arrangeSchema))).then((r) => r && setAdvice(`${ARRANGE.find((a) => a[0] === r.by)?.[1]}: ${r.why}`)))}>Suggest an arrangement</button>
           {advice && <p>{advice} You can preview it under Reorganize folders.</p>}
         </fieldset>
       )}
