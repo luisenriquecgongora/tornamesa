@@ -27,6 +27,7 @@ pub struct Session {
     desk: Mutex<Desk>,
     /// Hot cues of the loaded songs, for a console's pads.
     cues: Mutex<[Vec<HotCue>; DECKS]>,
+    pub auto: Mutex<crate::automix::Auto>,
     /// Why stems do not work, if they do not.
     stem_error: Mutex<Option<String>>,
 }
@@ -131,7 +132,7 @@ pub async fn live_open(app: tauri::AppHandle, live: tauri::State<'_, Live>, card
     let buses = if console { (0..DECKS).map(Bus::Deck).collect() } else { vec![Bus::Master, Bus::Phones] };
     let (control, playing) = output::open(&card, buses)?;
     let opened = Opened { rate: playing.rate, channels: playing.channels };
-    let s = Arc::new(Session { control: Mutex::new(control), playing: Some(playing), decks: Default::default(), desk: Default::default(), cues: Default::default(), stem_error: Mutex::new(None) });
+    let s = Arc::new(Session { control: Mutex::new(control), playing: Some(playing), decks: Default::default(), desk: Default::default(), cues: Default::default(), auto: Default::default(), stem_error: Mutex::new(None) });
     // Decks on either side of the crossfader, and the mixer as it is drawn.
     let desk = Desk::default();
     for i in 0..DECKS {
@@ -211,7 +212,7 @@ pub struct HotCue {
     name: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Loaded {
     path: String,
@@ -261,14 +262,20 @@ fn wave(sound: &[[i16; 2]], rate: u32) -> String {
 #[tauri::command]
 pub async fn live_load(app: tauri::AppHandle, live: tauri::State<'_, Live>, deck: usize, path: String) -> Result<Loaded, String> {
     let s = session(&live)?;
+    tauri::async_runtime::spawn_blocking(move || load_song(&app, &s, deck, path)).await.map_err(|e| e.to_string())?
+}
+
+/// Opens a song and puts it on a deck that is not playing. Takes a second or two.
+pub fn load_song(app: &tauri::AppHandle, s: &Arc<Session>, deck: usize, path: String) -> Result<Loaded, String> {
     if deck >= DECKS {
         return Err("no such deck".into());
     }
-    if lock(&s.control).state(deck).playing {
+    if s.running(deck).0 {
         return Err("this deck is playing: stop it before loading another song".into());
     }
     let cache = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    let app = app.clone();
+    {
         let file = Path::new(&path);
         let ((rate, sound), tags) = rayon::join(|| load::decode(file), || serato::read_file_tags(file)).transpose()?;
         let root = tracks::drive_root(file.parent().unwrap_or(file));
@@ -305,13 +312,11 @@ pub async fn live_load(app: tauri::AppHandle, live: tauri::State<'_, Live>, deck
             }
         }
         if marks.is_empty() && !searched {
-            let (path, bpm, s) = (path.clone(), tags.bpm, Arc::downgrade(&s));
+            let (path, bpm, s) = (path.clone(), tags.bpm, Arc::downgrade(s));
             std::thread::spawn(move || find_beat(&app, &cache, &s, deck, &track, path, stamp, bpm));
         }
         Ok(Loaded { path, seconds, cues, marks: pairs(&marks), wave })
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    }
 }
 
 trait Both<A, B> {
@@ -443,8 +448,40 @@ impl Session {
     /// A session without a sound card, for tests.
     #[cfg(test)]
     pub fn silent() -> Self {
-        let (control, _) = tornamesa_live::engine(48_000);
-        Session { control: Mutex::new(control), playing: None, decks: Default::default(), desk: Default::default(), cues: Default::default(), stem_error: Mutex::new(None) }
+        Self::silent_with_engine().0
+    }
+
+    /// The same with its engine, to hear what would come out.
+    #[cfg(test)]
+    pub fn silent_with_engine() -> (Self, tornamesa_live::Engine) {
+        let (control, engine) = tornamesa_live::engine(48_000);
+        let s = Session { control: Mutex::new(control), playing: None, decks: Default::default(), desk: Default::default(), cues: Default::default(), auto: Default::default(), stem_error: Mutex::new(None) };
+        (s, engine)
+    }
+
+    /// Puts a track on a deck, for tests.
+    #[cfg(test)]
+    pub fn put(&self, deck: usize, track: Arc<Track>) {
+        lock(&self.control).deck(deck, DeckCmd::Load(track.clone(), 0.0));
+        lock(&self.decks)[deck] = Some(track);
+    }
+
+    pub fn track(&self, deck: usize) -> Option<Arc<Track>> {
+        lock(&self.decks)[deck].clone()
+    }
+
+    pub fn seconds(&self, deck: usize) -> f64 {
+        lock(&self.control).seconds(deck)
+    }
+
+    pub fn tempo(&self, deck: usize) -> f64 {
+        lock(&self.control).tempo(deck)
+    }
+
+    /// The controls automix moves.
+    pub fn hands(&self, deck: usize) -> tornamesa_live::mix::Hands {
+        let d = lock(&self.desk).decks[deck];
+        tornamesa_live::mix::Hands { fader: d.fader, low: d.low, high: d.high, filter: d.filter, vocals: d.vocals }
     }
 
     /// Does something to a deck and remembers where its controls stand.
@@ -531,6 +568,7 @@ pub struct Now {
     decks: Vec<DeckNow>,
     desk: Desk,
     master: f32,
+    automix: Option<crate::automix::AutoNow>,
     late: u64,
     lost: bool,
     stem_error: Option<String>,
@@ -541,6 +579,7 @@ pub fn live_state(live: tauri::State<'_, Live>) -> Result<Now, String> {
     let s = session(&live)?;
     let tracks = lock(&s.decks).clone();
     let stem_error = lock(&s.stem_error).clone();
+    let automix = lock(&s.auto).now.clone();
     let mut c = lock(&s.control);
     c.tidy();
     let decks = tracks
@@ -566,6 +605,7 @@ pub fn live_state(live: tauri::State<'_, Live>) -> Result<Now, String> {
         decks,
         desk: s.desk(),
         master: c.master_level(),
+        automix,
         late: s.playing.as_ref().map_or(0, |p| p.health.late.load(Relaxed)),
         lost: s.playing.as_ref().is_some_and(|p| p.health.lost.load(Relaxed)),
         stem_error,

@@ -4,6 +4,7 @@
 
 mod anlz;
 mod audio;
+mod automix;
 mod beats;
 mod console;
 mod drives;
@@ -251,6 +252,8 @@ fn main() {
             live::live_deck,
             live::live_mixer,
             live::live_state,
+            automix::automix,
+            automix::automix_now,
             console::console_ports,
             console::console_open,
             console::console_state,
