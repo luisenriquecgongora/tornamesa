@@ -238,6 +238,7 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(Running::default())
+        .manage(brain::Brain::default())
         .manage(analyze::Analyze::default())
         .manage(macros::Macros::default())
         .manage(live::Live::default())
@@ -260,7 +261,9 @@ fn main() {
             live::live_pad_load,
             live::live_state,
             analyze::analyze_all,
-            brain::brain_models,
+            brain::brain_state,
+            brain::brain_open,
+            brain::brain_done,
             brain::brain_ask,
             macros::macro_plan,
             macros::macro_apply,

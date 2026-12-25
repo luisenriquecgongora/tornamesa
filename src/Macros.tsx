@@ -4,8 +4,8 @@ import { fits, follow, keepAs, kept, say, type OwnCrate, type Rule } from "./cra
 import { formatBytes } from "./format";
 import { mixOrder, type Song } from "./live";
 import {
-  analyzeAll, brainAsk, brainModels, macroApply, macroCopies, macroLast, macroPlan, macroRemoveEmpty, macroSetAside, macroUndo, onAnalyze,
-  type AnalyzeNow, type BrainPlace, type Copies, type Done, type MacroKind, type Preview,
+  analyzeAll, brainAsk, brainDone, brainOpen, brainState, macroApply, macroCopies, macroLast, macroPlan, macroRemoveEmpty, macroSetAside, macroUndo, onAnalyze,
+  type AnalyzeNow, type BrainNow, type Copies, type Done, type MacroKind, type Preview,
 } from "./liveApi";
 
 const ARRANGE: [Arrangement, string, string][] = [
@@ -184,14 +184,11 @@ function AnalyzeTool({ folder, songs, reload, onError }: { folder: string; songs
   );
 }
 
-const PLACES: [string, string][] = [["Brainito", "http://127.0.0.1:11436/ollama"], ["Ollama", "http://127.0.0.1:11434"]];
 const BATCH = 15;
 
 function Helper({ songs, busy, run, own, setOwn, reload, setNote }: Shared & { own: OwnCrate[]; setOwn: (o: OwnCrate[]) => void; reload: () => void; setNote: (n: string) => void }) {
   const [on, setOn] = useState(kept("ai", false));
-  const [place, setPlace] = useState<BrainPlace>(kept("aiPlace", { url: PLACES[0][1], token: "" }));
-  const [models, setModels] = useState<{ name: string; size: number }[] | null>(null);
-  const [model, setModel] = useState(kept("aiModel", ""));
+  const [brain, setBrain] = useState<BrainNow | null>(null);
   const [wish, setWish] = useState("");
   const [crate, setCrate] = useState<{ name: string; songs: Song[]; rule: Rule } | null>(null);
   const [left, setLeft] = useState<Set<string>>(new Set());
@@ -200,7 +197,8 @@ function Helper({ songs, busy, run, own, setOwn, reload, setNote }: Shared & { o
   /** What waits for a yes before the model is loaded. */
   const [ask, setAsk] = useState<(() => void) | null>(null);
   const stop = useRef(false);
-  const size = models?.find((m) => m.name === model)?.size ?? 0;
+  const look = () => run("", brainState).then(setBrain);
+  useEffect(() => { if (on) look(); }, [on]);
   const name = (path: string) => { const s = songs.find((x) => x.path === path); return s ? `${s.artist ? `${s.artist} - ` : ""}${s.title}` : path; };
 
   if (!on) {
@@ -208,20 +206,15 @@ function Helper({ songs, busy, run, own, setOwn, reload, setNote }: Shared & { o
       <>
         <h2>AI helper</h2>
         <p>Off. It can make crates from a description, suggest missing genres, choose a folder arrangement and guide automix.</p>
-        <p className="muted">It uses a model that runs on this computer through Brainito or Ollama. Your song list is not sent anywhere else. It never runs while music plays, and leaves the memory after each answer.</p>
+        <p className="muted">It uses the model that is active in SyntheticBrain, on this computer, like Yapper does. Your song list is not sent anywhere else. It never runs while music plays, and frees the memory afterwards unless another app needs the model.</p>
         <button className="primary" onClick={() => { setOn(true); keepAs("ai", true); }}>Turn on the AI helper</button>
       </>
     );
   }
-  const connect = () => run("Looking for models…", () => brainModels(place)).then((m) => {
-    if (!m) return;
-    setModels(m);
-    keepAs("aiPlace", place);
-    const pick = m.some((x) => x.name === model) ? model : [...m].sort((a, b) => a.size - b.size)[0]?.name ?? "";
-    setModel(pick); keepAs("aiModel", pick);
-  });
-  const question = (prompt: string, schema: unknown) => brainAsk(place, model, SYSTEM, prompt, schema);
-  const first = (job: () => void) => setAsk(() => job);
+  const question = (prompt: string, schema: unknown) => brainAsk(SYSTEM, prompt, schema);
+  /** Frees the memory when a job ends, however it ends. */
+  const job = async (f: () => Promise<unknown>) => { try { await f(); } finally { await brainDone().catch(() => {}); look(); } };
+  const first = (f: () => Promise<unknown>) => setAsk(() => () => { job(f); });
   const makeCrate = () => run("Thinking…", async () => readWish(await question(wishPrompt(wish, songs), wishSchema(songs)), songs)).then((r) => { if (r) { setLeft(new Set()); setCrate({ name: r.wish.name, songs: r.songs, rule: r.wish }); } });
   const missing = songs.filter((s) => !s.genre?.trim());
   const findGenres = async () => {
@@ -241,15 +234,14 @@ function Helper({ songs, busy, run, own, setOwn, reload, setNote }: Shared & { o
   return (
     <>
       <h2>AI helper</h2>
-      <div className="rule">
-        <label>Runs in<select value={place.url} onChange={(e) => { setPlace({ ...place, url: e.target.value }); setModels(null); }}>{PLACES.map(([n, u]) => <option key={u} value={u}>{n}</option>)}</select></label>
-        {place.url === PLACES[0][1] && <label>Brainito access key<input type="password" autoComplete="off" value={place.token} onChange={(e) => setPlace({ ...place, token: e.target.value })} /></label>}
-        {models && <label>Model<select value={model} onChange={(e) => { setModel(e.target.value); keepAs("aiModel", e.target.value); }}>{models.map((m) => <option key={m.name} value={m.name}>{m.name} ({formatBytes(m.size)})</option>)}</select></label>}
-        <button disabled={busy} onClick={connect}>{models ? "Look again" : "Connect"}</button>
-        <button onClick={() => { setOn(false); keepAs("ai", false); keepAs("aiPlace", { ...place, token: "" }); }}>Turn off</button>
-      </div>
-      {ask && <p className="notice"><span>Run {model} on this computer now? It needs about {formatBytes(size)} of memory while it answers and leaves it afterwards. If you press Play it stops.</span><button className="primary" onClick={() => { const job = ask; setAsk(null); job(); }}>Yes, run it</button><button onClick={() => setAsk(null)}>No</button></p>}
-      {models && model && (
+      <p className="notice"><span>{!brain ? "Looking for SyntheticBrain…" : !brain.installed ? "SyntheticBrain is not installed. PlaatoOS Companion can set it up." : !brain.running ? "SyntheticBrain is not running." : !brain.ready ? `The active model ${brain.model} is not downloaded.` : !brain.allowed ? `The licence of ${brain.model} does not allow commercial use.` : `SyntheticBrain is ready with ${brain.model}${brain.loaded ? ", already in memory" : ""}.`}</span>
+        {brain?.installed && !brain.running && <button className="primary" disabled={busy} onClick={() => run("Starting SyntheticBrain…", () => brainOpen(false)).then(look)}>Start it</button>}
+        {brain?.running && <button disabled={busy} onClick={() => run("", () => brainOpen(true))}>Choose a model in SyntheticBrain</button>}
+        <button disabled={busy} onClick={look}>Check again</button>
+        <button onClick={() => { setOn(false); keepAs("ai", false); }}>Turn off</button>
+      </p>
+      {ask && <p className="notice"><span>Run {brain?.model} in SyntheticBrain now? {brain?.loaded ? "It is already in memory for another app." : `It takes about ${formatBytes(brain?.size ?? 0)} of memory and frees it afterwards.`} If you press Play it stops.</span><button className="primary" onClick={() => { setAsk(null); ask(); }}>Yes, run it</button><button onClick={() => setAsk(null)}>No</button></p>}
+      {brain?.running && brain.ready && brain.allowed && (
         <fieldset disabled={busy || !!ask}>
           <h3>Make a crate or a set</h3>
           <textarea rows={2} value={wish} placeholder="A sunset set: start slow, more energy at the end, about 20 songs" onChange={(e) => setWish(e.target.value)} />

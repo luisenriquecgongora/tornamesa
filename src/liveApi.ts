@@ -50,7 +50,9 @@ export interface AnalyzeNow { done: number; total: number; waiting: boolean; fin
 export const analyzeAll = (folder: string) => invoke<void>("analyze_all", { folder });
 export const onAnalyze = (cb: (p: AnalyzeNow) => void): Promise<UnlistenFn> => listen<AnalyzeNow>("analyze", (e) => cb(e.payload));
 
-// The optional AI helper, on this computer only: src-tauri/src/brain.rs.
-export interface BrainPlace { url: string; token: string }
-export const brainModels = (place: BrainPlace) => invoke<{ name: string; size: number }[]>("brain_models", { place });
-export const brainAsk = (place: BrainPlace, model: string, system: string, prompt: string, schema: unknown) => invoke<string>("brain_ask", { place, model, system, prompt, schema });
+// The optional AI helper: the model active in SyntheticBrain, on this computer. src-tauri/src/brain.rs.
+export interface BrainNow { installed: boolean; running: boolean; model: string; ready: boolean; size: number; loaded: boolean; allowed: boolean }
+export const brainState = () => invoke<BrainNow>("brain_state");
+export const brainOpen = (window: boolean) => invoke<void>("brain_open", { window });
+export const brainAsk = (system: string, prompt: string, schema: unknown) => invoke<string>("brain_ask", { system, prompt, schema });
+export const brainDone = () => invoke<void>("brain_done");
