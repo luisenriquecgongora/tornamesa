@@ -12,6 +12,7 @@ mod export;
 mod key;
 mod library;
 mod live;
+mod macros;
 mod pdb;
 mod pdb_defaults;
 mod rekordbox_xml;
@@ -235,6 +236,7 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(Running::default())
+        .manage(macros::Macros::default())
         .manage(live::Live::default())
         .manage(console::Console::default())
         .invoke_handler(tauri::generate_handler![
@@ -252,6 +254,13 @@ fn main() {
             live::live_deck,
             live::live_mixer,
             live::live_state,
+            macros::macro_plan,
+            macros::macro_apply,
+            macros::macro_last,
+            macros::macro_undo,
+            macros::macro_remove_empty,
+            macros::macro_copies,
+            macros::macro_set_aside,
             automix::automix,
             automix::automix_now,
             console::console_ports,
