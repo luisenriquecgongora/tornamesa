@@ -88,6 +88,9 @@ pub struct LibraryTrack {
     pub key: Option<String>,
     /// Length in seconds.
     pub length: Option<f64>,
+    pub year: Option<i32>,
+    /// When Serato first saw the song, in seconds since 1970.
+    pub added: Option<i64>,
     pub missing: bool,
 }
 
@@ -109,6 +112,8 @@ pub fn parse_database(buf: &[u8]) -> HashMap<String, LibraryTrack> {
                 b"tbpm" => t.bpm = utf16be(v).trim().parse::<f64>().ok().filter(|b| *b > 0.0),
                 b"tkey" => t.key = Some(utf16be(v)).filter(|k| !k.trim().is_empty()),
                 b"tlen" => t.length = length(&utf16be(v)),
+                b"ttyr" => t.year = year(&utf16be(v)),
+                b"uadd" => t.added = <[u8; 4]>::try_from(v).ok().map(|b| u32::from_be_bytes(b) as i64).filter(|s| *s > 0),
                 b"bmis" => t.missing = v.first() == Some(&1),
                 _ => {}
             }
@@ -118,6 +123,56 @@ pub fn parse_database(buf: &[u8]) -> HashMap<String, LibraryTrack> {
         }
     }
     out
+}
+
+/// The year at the start of a date such as "2021" or "2021-05-01".
+pub fn year(text: &str) -> Option<i32> {
+    text.trim().get(..4)?.parse().ok().filter(|y| (1900..2100).contains(y))
+}
+
+/// A `database V2` or `.crate` file with its songs at new places: `to` goes from [`path_key`] to the new
+/// path. Everything else stays as it is. `None` when the file is not built the way we know.
+pub fn repoint(buf: &[u8], field: &[u8; 4], to: &HashMap<String, &str>) -> Option<Vec<u8>> {
+    fn put(out: &mut Vec<u8>, tag: &[u8], data: &[u8]) {
+        out.extend_from_slice(tag);
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(data);
+    }
+    // Putting the pieces back unchanged has to give the same file.
+    let whole = |b: &[u8]| {
+        let mut again = Vec::with_capacity(b.len());
+        fields(b).iter().for_each(|(t, d)| put(&mut again, t, d));
+        again == b
+    };
+    if !whole(buf) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(buf.len());
+    for (tag, data) in fields(buf) {
+        if tag != b"otrk" {
+            put(&mut out, tag, data);
+            continue;
+        }
+        if !whole(data) {
+            return None;
+        }
+        let mut track = Vec::with_capacity(data.len());
+        for (t, d) in fields(data) {
+            let old = if t == field { utf16be(d) } else { String::new() };
+            match to.get(&path_key(&old)).filter(|_| !old.is_empty()) {
+                Some(new) => {
+                    // Some versions write a drive letter or a slash first: keep it.
+                    let start = old.len() - old.trim_start_matches(|c: char| c == '/' || c == '\\').len();
+                    let start = if old.as_bytes().get(1) == Some(&b':') { 3.min(old.len()) } else { start };
+                    let path = format!("{}{new}", &old[..start]);
+                    put(&mut track, t, &path.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<_>>());
+                }
+                None => put(&mut track, t, d),
+            }
+        }
+        put(&mut out, tag, &track);
+    }
+    Some(out)
 }
 
 /// Serato writes lengths as "04:12.34".
@@ -333,6 +388,39 @@ pub(crate) mod tests {
         let mut db = field(b"vrsn", &u16be("2.0/Serato Scratch LIVE Database"));
         db.extend(field(b"otrk", &trk));
         db
+    }
+
+    pub fn crate_with(paths: &[&str]) -> Vec<u8> {
+        let mut c = field(b"vrsn", &u16be("1.0/Serato ScratchLive Crate"));
+        paths.iter().for_each(|p| c.extend(field(b"otrk", &field(b"ptrk", &u16be(p)))));
+        c
+    }
+
+    #[test]
+    fn songs_are_repointed_and_nothing_else_changes() {
+        let to = HashMap::from([("music/a.mp3".to_string(), "Music/Łódź/A.mp3")]);
+        let old = crate_with(&["Music/A.mp3", "F:\\Music\\a.mp3", "/Music/A.mp3", "Music/B.mp3"]);
+        let new = repoint(&old, b"ptrk", &to).unwrap();
+        assert_eq!(parse_crate(&new), ["Music/Łódź/A.mp3", "F:\\Music/Łódź/A.mp3", "/Music/Łódź/A.mp3", "Music/B.mp3"]);
+        assert_eq!(repoint(&old, b"ptrk", &HashMap::new()).unwrap(), old);
+        assert_eq!(repoint(&old[..old.len() - 3], b"ptrk", &to), None, "a damaged file is left alone");
+        let db = parse_database(&repoint(&database_with("Music/A.mp3", "124.00", "8A"), b"pfil", &to).unwrap());
+        assert_eq!(db["music/łódź/a.mp3"].bpm, Some(124.0));
+    }
+
+    /// `TORNAMESA_SERATO_CHECK=<_Serato_ folder> cargo test real_serato -- --nocapture`. Only reads.
+    #[test]
+    fn real_serato_files_are_understood() {
+        let Some(dir) = std::env::var_os("TORNAMESA_SERATO_CHECK").map(std::path::PathBuf::from) else { return };
+        let db = std::fs::read(dir.join("database V2")).unwrap();
+        assert!(repoint(&db, b"pfil", &HashMap::new()) == Some(db.clone()), "database");
+        let mut n = 0;
+        for e in std::fs::read_dir(dir.join("Subcrates")).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "crate")) {
+            let c = std::fs::read(e.path()).unwrap();
+            assert!(repoint(&c, b"ptrk", &HashMap::new()) == Some(c.clone()), "{:?}", e.path());
+            n += 1;
+        }
+        println!("{} songs and {n} crates come out the same", parse_database(&db).len());
     }
 
     #[test]

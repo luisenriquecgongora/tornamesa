@@ -16,6 +16,10 @@ pub struct Song {
     pub key: Option<String>,
     /// Seconds, when Serato knows it.
     pub length: Option<f64>,
+    pub genre: String,
+    pub year: Option<i32>,
+    /// Seconds since 1970, when Serato knows it.
+    pub added: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -41,6 +45,25 @@ fn from_name(path: &Path) -> (String, String) {
         Some((artist, title)) => (title.trim().into(), artist.trim().into()),
         None => (stem.trim().into(), String::new()),
     }
+}
+
+/// Genre, year and date from the files themselves, for songs Serato says nothing about.
+/// Opens those files, so it is only for macros, which need it.
+pub fn fill_tags(songs: &mut [Song]) {
+    use id3::TagLike;
+    songs.par_iter_mut().for_each(|s| {
+        if s.genre.is_empty() || s.year.is_none() {
+            let tag = id3::Tag::read_from_path(&s.path).unwrap_or_default();
+            if s.genre.is_empty() {
+                s.genre = tag.genre_parsed().map(|g| g.trim().to_string()).unwrap_or_default();
+            }
+            s.year = s.year.or_else(|| ["TDRC", "TYER", "TDRL"].iter().find_map(|id| serato::year(tag.get(id)?.content().text()?)));
+        }
+        if s.added.is_none() {
+            let time = std::fs::metadata(&s.path).ok().and_then(|m| m.created().or_else(|_| m.modified()).ok());
+            s.added = time.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64);
+        }
+    });
 }
 
 pub fn read(folder: &Path, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<Library, String> {
@@ -84,7 +107,7 @@ pub fn read(folder: &Path, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<L
             if n % 100 == 0 || n == files.len() {
                 progress(n, files.len());
             }
-            (key, Song { path: path.to_string_lossy().into(), title, artist, bpm, key: tone.filter(|k| !k.is_empty()), length: known.and_then(|k| k.length) })
+            (key, Song { path: path.to_string_lossy().into(), title, artist, bpm, key: tone.filter(|k| !k.is_empty()), length: known.and_then(|k| k.length), genre: known.map(|k| k.genre.trim().to_string()).unwrap_or_default(), year: known.and_then(|k| k.year), added: known.and_then(|k| k.added) })
         })
         .collect();
 
