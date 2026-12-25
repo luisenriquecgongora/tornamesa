@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { DECK_JOBS, DESK_JOBS, DESK_START, jobsToTeach, moved, beatsBetween, bpmAt, clock, guess, handSpeed, keyColour, mixesWith, percent, pick, turned, wheel, type DeckNow, type Song } from "../src/live.ts";
+import { DECK_JOBS, DESK_JOBS, DESK_START, jobsToTeach, mixOrder, moved, beatsBetween, bpmAt, clock, guess, handSpeed, keyColour, mixesWith, percent, pick, turned, wheel, type DeckNow, type Song } from "../src/live.ts";
 
 test("times and tempo read like on a player", () => {
   assert.deepEqual([clock(83.4), clock(-1), clock(600)], ["1:23", "0:00", "10:00"]);
@@ -59,4 +59,13 @@ test("the position runs on between reports and wraps in a loop", () => {
   assert.equal(guess({ ...d, playing: false }, 100), 10);
   assert.ok(Math.abs(guess({ ...d, looping: [9, 10.05] }, 100) - 9.06) < 1e-9);
   assert.ok(guess(d, 60_000) < 10.3, "does not run away when reports stop");
+});
+
+test("automix picks close tempos and keys that mix, and plays each song once", () => {
+  const s = (title: string, artist: string, bpm: number | null, key: string | null): Song => ({ path: title, title, artist, bpm, key, length: null });
+  const songs = [s("a", "x", 120, "8A"), s("b", "y", 128, "3B"), s("c", "z", 121, "9A"), s("d", "w", 62, "9A"), s("e", "v", null, null)];
+  assert.deepEqual(mixOrder(songs, songs[0]).map((x) => x.title), ["c", "d", "b", "e"], "62 counts as 124, but 121 is closer");
+  assert.deepEqual(mixOrder(songs, null).map((x) => x.title)[0], "a");
+  assert.equal(mixOrder(songs, null, 2).length, 2);
+  assert.deepEqual(mixOrder([], null), []);
 });
