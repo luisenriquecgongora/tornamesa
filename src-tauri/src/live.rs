@@ -19,20 +19,78 @@ use tornamesa_live::{
 pub struct Live(Mutex<Option<Arc<Session>>>);
 
 /// One open sound card with its decks.
-struct Session {
+pub struct Session {
     control: Mutex<Control>,
-    playing: Playing,
+    playing: Option<Playing>,
     decks: Mutex<[Option<Arc<Track>>; DECKS]>,
+    /// Where every knob and switch stands, whoever moved it: the screen or a console.
+    desk: Mutex<Desk>,
+    /// Hot cues of the loaded songs, for a console's pads.
+    cues: Mutex<[Vec<HotCue>; DECKS]>,
     /// Why stems do not work, if they do not.
     stem_error: Mutex<Option<String>>,
 }
 
+/// The settings of one deck and its mixer channel. Knobs go from -1 to 1.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeckDesk {
+    trim: f32,
+    high: f32,
+    mid: f32,
+    low: f32,
+    filter: f32,
+    fader: f32,
+    vocals: f32,
+    drums: f32,
+    bass: f32,
+    other: f32,
+    /// Reach of the tempo slider in percent.
+    pub range: f64,
+    key_lock: bool,
+    quantize: bool,
+    headphones: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Desk {
+    pub decks: [DeckDesk; DECKS],
+    crossfader: f32,
+    master: f32,
+    phones_volume: f32,
+    phones_mix: f32,
+}
+
+impl Default for Desk {
+    fn default() -> Self {
+        let deck = DeckDesk {
+            trim: 0.0,
+            high: 0.0,
+            mid: 0.0,
+            low: 0.0,
+            filter: 0.0,
+            fader: 1.0,
+            vocals: 1.0,
+            drums: 1.0,
+            bass: 1.0,
+            other: 1.0,
+            range: 8.0,
+            key_lock: true,
+            quantize: true,
+            headphones: false,
+        };
+        // Below full, so two loud songs together do not lean on the limiter.
+        Desk { decks: [deck; DECKS], crossfader: 0.0, master: 0.8, phones_volume: 0.8, phones_mix: 0.0 }
+    }
+}
+
 /// A thread that panicked while holding a lock must not stop the music.
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn session(live: &Live) -> Result<Arc<Session>, String> {
+pub fn session(live: &Live) -> Result<Arc<Session>, String> {
     lock(&live.0).clone().ok_or_else(|| "turn the sound on first".into())
 }
 
@@ -40,12 +98,11 @@ fn session(live: &Live) -> Result<Arc<Session>, String> {
 pub struct Card {
     id: String,
     name: String,
-    channels: Option<usize>,
 }
 
 #[tauri::command]
 pub async fn live_cards() -> Vec<Card> {
-    output::cards().into_iter().map(|c| Card { id: c.id, name: c.name, channels: c.channels }).collect()
+    output::cards().into_iter().map(|c| Card { id: c.id, name: c.name }).collect()
 }
 
 #[tauri::command]
@@ -74,7 +131,14 @@ pub async fn live_open(app: tauri::AppHandle, live: tauri::State<'_, Live>, card
     let buses = if console { (0..DECKS).map(Bus::Deck).collect() } else { vec![Bus::Master, Bus::Phones] };
     let (control, playing) = output::open(&card, buses)?;
     let opened = Opened { rate: playing.rate, channels: playing.channels };
-    let s = Arc::new(Session { control: Mutex::new(control), playing, decks: Default::default(), stem_error: Mutex::new(None) });
+    let s = Arc::new(Session { control: Mutex::new(control), playing: Some(playing), decks: Default::default(), desk: Default::default(), cues: Default::default(), stem_error: Mutex::new(None) });
+    // Decks on either side of the crossfader, and the mixer as it is drawn.
+    let desk = Desk::default();
+    for i in 0..DECKS {
+        s.deck(i, DeckAction::Side(if i % 2 == 0 { -1 } else { 1 }))?;
+    }
+    s.mixer(MixerAction::Master(desk.master))?;
+    s.mixer(MixerAction::PhonesVolume(desk.phones_volume))?;
     let models = app.path().resource_dir().map_err(|e| e.to_string())?.join("models").join("spleeter");
     let weak = Arc::downgrade(&s);
     std::thread::Builder::new().name("stems".into()).spawn(move || split_stems(&weak, &models)).map_err(|e| e.to_string())?;
@@ -97,8 +161,8 @@ fn next_block(track: &Track, seconds: f64) -> Option<(usize, usize)> {
 
 /// Splits what the decks play, most urgent part first, until the session ends.
 fn split_stems(session: &Weak<Session>, models: &Path) {
-    // A quarter of the processor: sound and screen come first.
-    let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 4).max(1));
+    // Half the processor. The sound itself has a thread that goes before everything else.
+    let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1));
     let separator = match Separator::load(models, threads) {
         Ok(s) => s,
         Err(e) => {
@@ -129,6 +193,13 @@ fn split_stems(session: &Weak<Session>, models: &Path) {
             None => std::thread::sleep(std::time::Duration::from_millis(100)),
         }
     }
+}
+
+/// The cover picture inside a song's tags, or nothing.
+#[tauri::command]
+pub async fn live_cover(path: String) -> tauri::ipc::Response {
+    let read = move || id3::Tag::read_from_path(path).ok().and_then(|t| t.pictures().next().map(|p| p.data.clone())).unwrap_or_default();
+    tauri::ipc::Response::new(tauri::async_runtime::spawn_blocking(read).await.unwrap_or_default())
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -226,6 +297,12 @@ pub async fn live_load(app: tauri::AppHandle, live: tauri::State<'_, Live>, deck
                 return Err("the sound card has stopped".into());
             }
             lock(&s.decks)[deck] = Some(track.clone());
+            lock(&s.cues)[deck] = cues.clone();
+            // A new song always starts with every stem on.
+            for all in [DeckAction::Vocals(1.0), DeckAction::Drums(1.0), DeckAction::Bass(1.0), DeckAction::Other(1.0)] {
+                control.deck(deck, all.into());
+                lock(&s.desk).decks[deck].note(all);
+            }
         }
         if marks.is_empty() && !searched {
             let (path, bpm, s) = (path.clone(), tags.bpm, Arc::downgrade(&s));
@@ -287,7 +364,10 @@ pub enum DeckAction {
     Drums(f32),
     Bass(f32),
     Other(f32),
+    /// A knob: the middle changes nothing.
     Trim(f32),
+    /// Reach of the tempo slider in percent. Only the screen and consoles care.
+    Range(f64),
     Fader(f32),
     Low(f32),
     Mid(f32),
@@ -322,7 +402,9 @@ impl From<DeckAction> for DeckCmd {
             A::Drums(v) => DeckCmd::Stem(Stem::Drums, v),
             A::Bass(v) => DeckCmd::Stem(Stem::Bass, v),
             A::Other(v) => DeckCmd::Stem(Stem::Other, v),
-            A::Trim(v) => DeckCmd::Trim(v),
+            // The ends are off and four times as strong.
+            A::Trim(v) => DeckCmd::Trim(if v < 0.0 { 1.0 + v } else { 1.0 + v * 3.0 }),
+            A::Range(_) => unreachable!("handled in Session::deck"),
             A::Fader(v) => DeckCmd::Fader(v),
             A::Low(v) => DeckCmd::Eq(0, v),
             A::Mid(v) => DeckCmd::Eq(1, v),
@@ -334,17 +416,84 @@ impl From<DeckAction> for DeckCmd {
     }
 }
 
+impl DeckDesk {
+    fn note(&mut self, a: DeckAction) {
+        use DeckAction as A;
+        match a {
+            A::Trim(v) => self.trim = v,
+            A::High(v) => self.high = v,
+            A::Mid(v) => self.mid = v,
+            A::Low(v) => self.low = v,
+            A::Filter(v) => self.filter = v,
+            A::Fader(v) => self.fader = v,
+            A::Vocals(v) => self.vocals = v,
+            A::Drums(v) => self.drums = v,
+            A::Bass(v) => self.bass = v,
+            A::Other(v) => self.other = v,
+            A::Range(v) => self.range = v,
+            A::KeyLock(v) => self.key_lock = v,
+            A::Quantize(v) => self.quantize = v,
+            A::Headphones(v) => self.headphones = v,
+            _ => {}
+        }
+    }
+}
+
+impl Session {
+    /// A session without a sound card, for tests.
+    #[cfg(test)]
+    pub fn silent() -> Self {
+        let (control, _) = tornamesa_live::engine(48_000);
+        Session { control: Mutex::new(control), playing: None, decks: Default::default(), desk: Default::default(), cues: Default::default(), stem_error: Mutex::new(None) }
+    }
+
+    /// Does something to a deck and remembers where its controls stand.
+    pub fn deck(&self, deck: usize, a: DeckAction) -> Result<(), String> {
+        if deck >= DECKS {
+            return Err("no such deck".into());
+        }
+        if a == DeckAction::Eject {
+            lock(&self.decks)[deck] = None;
+        }
+        lock(&self.desk).decks[deck].note(a);
+        if let DeckAction::Range(_) = a {
+            return Ok(());
+        }
+        let sent = lock(&self.control).deck(deck, a.into());
+        sent.then_some(()).ok_or_else(|| "the sound card has stopped".into())
+    }
+
+    pub fn mixer(&self, a: MixerAction) -> Result<(), String> {
+        let mut desk = lock(&self.desk);
+        let cmd = match a {
+            MixerAction::Crossfader(v) => (desk.crossfader = v, Cmd::Crossfader(v)).1,
+            MixerAction::Master(v) => (desk.master = v, Cmd::Master(v)).1,
+            MixerAction::PhonesVolume(v) => (desk.phones_volume = v, Cmd::PhonesVolume(v)).1,
+            MixerAction::PhonesMix(v) => (desk.phones_mix = v, Cmd::PhonesMix(v)).1,
+        };
+        drop(desk);
+        let sent = lock(&self.control).send(cmd);
+        sent.then_some(()).ok_or_else(|| "the sound card has stopped".into())
+    }
+
+    pub fn desk(&self) -> Desk {
+        *lock(&self.desk)
+    }
+
+    /// (playing, synced, looping) of a deck.
+    pub fn running(&self, deck: usize) -> (bool, bool, bool) {
+        let c = lock(&self.control);
+        c.running(deck)
+    }
+
+    pub fn hot_cue(&self, deck: usize, index: u8) -> Option<f64> {
+        lock(&self.cues)[deck].iter().find(|c| c.index == index).map(|c| c.seconds)
+    }
+}
+
 #[tauri::command]
 pub fn live_deck(live: tauri::State<'_, Live>, deck: usize, action: DeckAction) -> Result<(), String> {
-    let s = session(&live)?;
-    if deck >= DECKS {
-        return Err("no such deck".into());
-    }
-    if action == DeckAction::Eject {
-        lock(&s.decks)[deck] = None;
-    }
-    let sent = lock(&s.control).deck(deck, action.into());
-    sent.then_some(()).ok_or_else(|| "the sound card has stopped".into())
+    session(&live)?.deck(deck, action)
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -358,14 +507,7 @@ pub enum MixerAction {
 
 #[tauri::command]
 pub fn live_mixer(live: tauri::State<'_, Live>, action: MixerAction) -> Result<(), String> {
-    let cmd = match action {
-        MixerAction::Crossfader(v) => Cmd::Crossfader(v),
-        MixerAction::Master(v) => Cmd::Master(v),
-        MixerAction::PhonesVolume(v) => Cmd::PhonesVolume(v),
-        MixerAction::PhonesMix(v) => Cmd::PhonesMix(v),
-    };
-    let sent = lock(&session(&live)?.control).send(cmd);
-    sent.then_some(()).ok_or_else(|| "the sound card has stopped".into())
+    session(&live)?.mixer(action)
 }
 
 #[derive(Serialize)]
@@ -387,6 +529,7 @@ pub struct DeckNow {
 #[serde(rename_all = "camelCase")]
 pub struct Now {
     decks: Vec<DeckNow>,
+    desk: Desk,
     master: f32,
     late: u64,
     lost: bool,
@@ -421,9 +564,10 @@ pub fn live_state(live: tauri::State<'_, Live>) -> Result<Now, String> {
         .collect();
     Ok(Now {
         decks,
+        desk: s.desk(),
         master: c.master_level(),
-        late: s.playing.health.late.load(Relaxed),
-        lost: s.playing.health.lost.load(Relaxed),
+        late: s.playing.as_ref().map_or(0, |p| p.health.late.load(Relaxed)),
+        lost: s.playing.as_ref().is_some_and(|p| p.health.lost.load(Relaxed)),
         stem_error,
     })
 }

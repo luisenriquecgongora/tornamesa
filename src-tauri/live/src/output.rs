@@ -21,8 +21,6 @@ pub struct Card {
     /// Give this to [`open`].
     pub id: String,
     pub name: String,
-    /// Not known for ASIO drivers until they are opened.
-    pub channels: Option<usize>,
 }
 
 /// Counters of the sound thread.
@@ -86,20 +84,16 @@ pub fn cards() -> Vec<Card> {
     let host = cpal::default_host();
     let mut out: Vec<Card> = host
         .default_output_device()
-        .map(|d| Card { id: String::new(), name: format!("System default ({})", name(&d)), channels: channels(&d) })
+        .map(|d| Card { id: String::new(), name: format!("System default ({})", name(&d)) })
         .into_iter()
         .collect();
     for d in host.output_devices().into_iter().flatten() {
         let name = name(&d);
-        out.push(Card { id: format!("system:{name}"), channels: channels(&d), name });
+        out.push(Card { id: format!("system:{name}"), name });
     }
     #[cfg(windows)]
-    out.extend(crate::asio::drivers().into_iter().map(|(name, _)| Card { id: format!("asio:{name}"), name: format!("{name} (ASIO)"), channels: None }));
+    out.extend(crate::asio::drivers().into_iter().map(|(name, _)| Card { id: format!("asio:{name}"), name: format!("{name} (ASIO)") }));
     out
-}
-
-fn channels(d: &cpal::Device) -> Option<usize> {
-    d.default_output_config().ok().map(|c| c.channels() as usize)
 }
 
 /// An open sound card. Dropping it stops the sound.
