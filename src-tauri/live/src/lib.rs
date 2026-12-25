@@ -8,6 +8,7 @@ pub mod deck;
 pub mod engine;
 pub mod grid;
 pub mod load;
+pub mod mix;
 pub mod mixer;
 pub mod output;
 pub mod stems;

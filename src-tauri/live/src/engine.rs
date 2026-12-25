@@ -118,6 +118,10 @@ impl Control {
         f64::from_bits(self.shared.decks[deck].seconds.load(Relaxed))
     }
 
+    pub fn tempo(&self, deck: usize) -> f64 {
+        f64::from_bits(self.shared.decks[deck].tempo.load(Relaxed))
+    }
+
     /// (playing, synced, looping), without touching the level meter.
     pub fn running(&self, deck: usize) -> (bool, bool, bool) {
         let d = &self.shared.decks[deck];
