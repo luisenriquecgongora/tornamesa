@@ -47,6 +47,11 @@ fn from_name(path: &Path) -> (String, String) {
     }
 }
 
+/// YouTube calls an artist's own channel "Name - Topic".
+fn without_channel(artist: &str) -> &str {
+    artist.strip_suffix(" - Topic").map_or(artist, str::trim)
+}
+
 /// Genre, year and date from the files themselves, for songs Serato says nothing about.
 /// Opens those files, so it is only for macros, which need it.
 pub fn fill_tags(songs: &mut [Song]) {
@@ -103,6 +108,7 @@ pub fn read(folder: &Path, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<L
                     (artist, title) = (a, t);
                 }
             }
+            let artist = without_channel(&artist).to_string();
             let n = done.fetch_add(1, Ordering::Relaxed) + 1;
             if n % 100 == 0 || n == files.len() {
                 progress(n, files.len());
@@ -129,6 +135,11 @@ pub fn read(folder: &Path, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<L
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_youtube_channel_is_the_artist() {
+        assert_eq!(["Minor P - Topic", "Topic", "Hot Topic"].map(without_channel), ["Minor P", "Topic", "Hot Topic"]);
+    }
 
     #[test]
     fn songs_come_with_serato_data_or_their_file_name() {
