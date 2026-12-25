@@ -33,7 +33,8 @@ play, but have no beat grid until Tornamesa's own beat analysis lands; see
   whatever neither has.
 - **From Serato:** turns your Serato crates, beat grids and cue points into Pioneer files as they are.
 - **Automatic:** for plain downloaded files with no DJ software data. Tornamesa analyses every track
-  and makes one playlist per folder.
+  and makes one playlist per folder. Until that analysis lands, it uses the BPM and key already in the
+  files' ordinary tags.
 
 ## Which players
 
