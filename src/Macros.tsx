@@ -34,6 +34,8 @@ export function Macros({ hidden, library, own, setOwn, reload }: Props) {
 
   const look = () => { if (folder) macroLast(folder).then(setUndoable).catch(() => {}); };
   useEffect(look, [folder, hidden]);
+  // What was said about one folder must not stand above another.
+  useEffect(() => { setEmpty([]); setNote(""); setError(""); }, [folder]);
   const run = async <T,>(what: string, f: () => Promise<T>): Promise<T | null> => {
     setError(""); setNote(""); setBusy(what);
     try { return await f(); } catch (e) { setError(String(e instanceof Error ? e.message : e)); return null; } finally { setBusy(""); }
@@ -64,12 +66,12 @@ export function Macros({ hidden, library, own, setOwn, reload }: Props) {
             {busy && <p role="status">{busy}</p>}
             {note && <p className="good" role="status">{note}</p>}
             {error && <p className="bad" role="alert">{error}</p>}
-            {tool === "reorganize" && <Moves key="r" {...shared} />}
-            {tool === "names" && <Moves key="n" {...shared} names />}
-            {tool === "copies" && <Duplicates {...shared} />}
+            {tool === "reorganize" && <Moves key={`r ${folder}`} {...shared} />}
+            {tool === "names" && <Moves key={`n ${folder}`} {...shared} names />}
+            {tool === "copies" && <Duplicates key={folder} {...shared} />}
             {tool === "crates" && <SmartCrates songs={songs} own={own} setOwn={setOwn} />}
             {tool === "analyze" && <AnalyzeTool folder={folder} songs={songs} reload={reload} onError={setError} />}
-            {tool === "ai" && <Helper {...shared} own={own} setOwn={setOwn} reload={reload} setNote={setNote} />}
+            {tool === "ai" && <Helper key={folder} {...shared} own={own} setOwn={setOwn} reload={reload} setNote={setNote} />}
           </>
         )}
       </section>
