@@ -2,6 +2,8 @@ dist/
 node_modules/
 src-tauri/target/
 src-tauri/gen/
+# Stem models: scripts/fetch_models.py gets them.
+src-tauri/models/spleeter/*.onnx
 *.db
 *.db-shm
 *.db-wal
