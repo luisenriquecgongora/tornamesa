@@ -18,7 +18,7 @@ export function ScanResults({ r }: { r: Report }) {
       <div className="figures">
         <div><b>{t.toLocaleString()}</b><span>tracks · {formatBytes(r.bytes)}</span></div>
         <div><b className="good">{readyNow(r).toLocaleString()}</b><span>beat grid ready now</span></div>
-        <div><b className="warn">{r.gridFrom.analysis.toLocaleString()}</b><span>need Tornamesa's analysis</span></div>
+        <div><b className="warn">{r.gridFrom.analysis.toLocaleString()}</b><span>have no beat grid yet</span></div>
         <div><b className={r.unplayable ? "bad" : "good"}>{r.unplayable.toLocaleString()}</b><span>won't play on the XDJ-XZ</span></div>
       </div>
       <p className="muted">
@@ -28,7 +28,7 @@ export function ScanResults({ r }: { r: Report }) {
       <h3>Beat grid from</h3>
       <Bar label="Serato" n={r.gridFrom.serato} total={t} tone="teal" />
       <Bar label="rekordbox" n={r.gridFrom.rekordbox} total={t} tone="blue" />
-      <Bar label="Own analysis" n={r.gridFrom.analysis} total={t} tone="amber" />
+      <Bar label="None yet" n={r.gridFrom.analysis} total={t} tone="amber" />
       <h3>Cue points from</h3>
       <Bar label="Serato" n={r.cuesFrom.serato} total={t} tone="teal" />
       <Bar label="rekordbox" n={r.cuesFrom.rekordbox} total={t} tone="blue" />
