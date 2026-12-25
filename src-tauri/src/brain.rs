@@ -6,7 +6,7 @@
 use crate::live::{lock, playing, Live};
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, ErrorKind};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -89,8 +89,11 @@ fn why(e: ureq::Error) -> String {
     match e {
         ureq::Error::StatusCode(401 | 403) => "SyntheticBrain did not accept Tornamesa. Restart SyntheticBrain and try again.".into(),
         ureq::Error::StatusCode(c) => format!("SyntheticBrain answered with error {c}"),
-        ureq::Error::Timeout(_) => "the AI took too long to answer".into(),
-        _ => "SyntheticBrain is not running. Open it and try again.".into(),
+        ureq::Error::ConnectionFailed => "SyntheticBrain is not running. Open it and try again.".into(),
+        ureq::Error::Io(e) if e.kind() == ErrorKind::ConnectionRefused => "SyntheticBrain is not running. Open it and try again.".into(),
+        ureq::Error::Timeout(_) => "SyntheticBrain took too long to answer. Try again.".into(),
+        ureq::Error::Io(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => "SyntheticBrain took too long to answer. Try again.".into(),
+        e => format!("SyntheticBrain stopped answering: {e}"),
     }
 }
 
@@ -105,8 +108,9 @@ impl Gateway {
     }
 
     fn get(&self, path: &str) -> Result<Value, String> {
-        let mut r = agent(15).get(format!("{}{path}", self.url)).header("Authorization", self.bearer()?).header("Referer", NAME).call().map_err(why)?;
-        r.body_mut().read_json().map_err(|e| e.to_string())
+        // It looks at the hardware for some answers, which is slow just after it starts.
+        let mut r = agent(60).get(format!("{}{path}", self.url)).header("Authorization", self.bearer()?).header("Referer", NAME).call().map_err(why)?;
+        r.body_mut().read_json().map_err(why)
     }
 
     fn post(&self, path: &str, body: &Value, seconds: u64) -> Result<ureq::http::Response<ureq::Body>, String> {
@@ -306,6 +310,17 @@ mod tests {
     }
 
     #[test]
+    fn only_a_closed_gateway_is_called_not_running() {
+        // A port that was just given back: nobody listens there.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let closed = Gateway { url: format!("http://127.0.0.1:{port}"), token: Some(TOKEN.into()) };
+        assert!(!closed.running());
+        assert!(why(ureq::Error::Io(ErrorKind::ConnectionRefused.into())).contains("not running"));
+        assert!(why(ureq::Error::Io(ErrorKind::TimedOut.into())).contains("too long"));
+        assert!(why(ureq::Error::Io(ErrorKind::ConnectionReset.into())).contains("stopped answering"));
+    }
+
+    #[test]
     fn a_model_another_app_uses_stays() {
         let (g, heard) = stand_in(true, true);
         let ours = Mutex::new(None);
@@ -313,6 +328,30 @@ mod tests {
         assert!(ours.lock().unwrap().is_none(), "it was there before");
         g.release("m").unwrap();
         assert!(!paths(&heard).iter().any(|p| p == "/api/models/unload"));
+    }
+
+    /// Times the real SyntheticBrain, which must be running: `TORNAMESA_BRAIN_CHECK=1 cargo test real_brain -- --nocapture`.
+    #[test]
+    fn real_brain() {
+        if std::env::var_os("TORNAMESA_BRAIN_CHECK").is_none() {
+            return;
+        }
+        let g = Gateway::find();
+        let time = |what: &str, f: &dyn Fn() -> String| {
+            let at = std::time::Instant::now();
+            let said = f();
+            println!("{what}: {:.1} s {said}", at.elapsed().as_secs_f32());
+        };
+        for path in ["/v1/models", "/api/models", "/api/status", "/ollama/api/ps", "/ollama/api/tags"] {
+            time(path, &|| g.get(path).map_or_else(|e| e, |v| v.to_string().chars().take(160).collect()));
+        }
+        let ours = Mutex::new(None);
+        let schema = json!({ "type": "object", "properties": { "genre": { "type": "string" } }, "required": ["genre"] });
+        for _ in 0..2 {
+            time("answer", &|| g.ask(&ours, "Answer in JSON.", "The genre of Daft Punk - One More Time?", &schema, &|| false).unwrap_or_else(|e| e));
+        }
+        let model = ours.lock().unwrap().take();
+        time("release", &|| model.as_ref().map_or("nothing to free".into(), |m| format!("{:?}", g.release(m))));
     }
 
     #[test]
