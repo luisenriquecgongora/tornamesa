@@ -113,6 +113,31 @@ impl Interpolator {
         let weights = &self.0[((at - whole) * STEPS as f64).round() as usize];
         let first = whole as i64 - (TAPS / 2 - 1) as i64;
         let mut out = [0.0; 2];
+        // Nearly always all neighbours are inside the song and in one block of stems: the short way.
+        let range = usize::try_from(first).ok().map(|f| f..f + TAPS);
+        let near = range.clone().and_then(|r| track.sound.get(r)).and_then(|n| <&[Frame; TAPS]>::try_from(n).ok());
+        if let (Some(near), Some(range)) = (near, range) {
+            let [v, d, b, other] = *volume;
+            if v == other && d == other && b == other {
+                for (f, w) in near.iter().zip(weights) {
+                    out[0] += f[0] as f32 * w;
+                    out[1] += f[1] as f32 * w;
+                }
+                return out.map(|x| x * other / 32_768.0);
+            }
+            let at = range.start % BLOCK;
+            let parts = track.stems[range.start / BLOCK].get().and_then(|p| p.get(at..at + TAPS)).and_then(|p| <&[Parts; TAPS]>::try_from(p).ok());
+            if let Some(parts) = parts {
+                let gain = [v - other, d - other, b - other];
+                for ((f, p), w) in near.iter().zip(parts).zip(weights) {
+                    for (side, out) in out.iter_mut().enumerate() {
+                        let x = f[side] as f32 * other + p[0][side] as f32 * gain[0] + p[1][side] as f32 * gain[1] + p[2][side] as f32 * gain[2];
+                        *out += x * w;
+                    }
+                }
+                return out.map(|x| x / 32_768.0);
+            }
+        }
         for (k, w) in weights.iter().enumerate() {
             let f = track.frame(first + k as i64, volume);
             out[0] += f[0] * w;

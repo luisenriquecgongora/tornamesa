@@ -246,3 +246,31 @@ fn four_decks_leave_plenty_of_time() {
     println!("four decks: {times:.0} times faster than real time");
     assert!(cfg!(debug_assertions) || times > 5.0, "only {times:.1} times real time");
 }
+
+/// Prints where the time goes: `cargo test --release speed_by_part -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn speed_by_part() {
+    let noise = |rate: u32| Arc::new(Track::new(rate, (0..rate as usize * 30).map(|i| [((i * 7919) % 20_000) as i16 - 10_000; 2]).collect(), Grid::steady(0.0, 120.0)));
+    let muted = noise(44_100);
+    for b in 0..muted.blocks() {
+        let n = (muted.len() - b * track::BLOCK).min(track::BLOCK);
+        muted.add_stems(b, vec![[[100; 2]; 3]; n].into());
+    }
+    let cases: [(&str, Arc<Track>, Vec<DeckCmd>); 5] = [
+        ("plain", noise(44_100), vec![DeckCmd::KeyLock(false)]),
+        ("key lock", noise(44_100), vec![DeckCmd::Tempo(1.05)]),
+        ("one stem off", muted, vec![DeckCmd::Stem(Stem::Vocals, 0.0)]),
+        ("eq", noise(44_100), vec![DeckCmd::Eq(0, -0.5), DeckCmd::Eq(1, 0.5), DeckCmd::Eq(2, 0.5)]),
+        ("filter", noise(44_100), vec![DeckCmd::Filter(0.3)]),
+    ];
+    for (name, t, cmds) in cases {
+        let (mut c, mut e) = engine(RATE);
+        c.deck(0, DeckCmd::Load(t, 0.0));
+        cmds.into_iter().for_each(|cmd| assert!(c.deck(0, cmd)));
+        c.deck(0, DeckCmd::Play);
+        let start = std::time::Instant::now();
+        e.process(RATE as usize * 10, |_, _| ());
+        println!("{name}: {:.0} times real time", 10.0 / start.elapsed().as_secs_f64());
+    }
+}

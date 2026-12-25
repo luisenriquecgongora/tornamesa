@@ -161,7 +161,14 @@ impl Channel {
             }
             *x = self.sweep.run(y, g, wet, knob >= 0.0);
         }
+        self.bands.iter_mut().for_each(|b| settle(&mut b.z));
+        settle(&mut self.sweep.z);
     }
+}
+
+/// Numbers this small are silence, but they make processors many times slower.
+fn settle(z: &mut [[f32; 2]; 2]) {
+    z.iter_mut().flatten().filter(|v| v.abs() < 1e-15).for_each(|v| *v = 0.0);
 }
 
 /// How loud a channel is for a crossfader position from -1 to 1: constant power, full in the middle.
