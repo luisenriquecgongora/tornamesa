@@ -11,6 +11,7 @@ pub mod load;
 pub mod mix;
 pub mod mixer;
 pub mod output;
+pub mod sampler;
 pub mod stems;
 pub mod track;
 

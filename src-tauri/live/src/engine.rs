@@ -1,5 +1,6 @@
 //! The engine: four decks, the mixer and sync. [`engine`] makes the two halves: a [`Control`]
 //! for the app and an [`Engine`] for the sound card's thread.
+use crate::sampler::{PadCmd, Sampler, PADS};
 use crate::deck::Deck;
 use crate::mixer::{crossfade, Channel, Limiter, Smooth};
 use crate::track::{Interpolator, Stem, Track};
@@ -46,6 +47,9 @@ pub enum DeckCmd {
 
 pub enum Cmd {
     Deck(usize, DeckCmd),
+    Pad(usize, PadCmd),
+    /// Volume of all pads together.
+    Sampler(f32),
     Crossfader(f32),
     Master(f32),
     PhonesVolume(f32),
@@ -65,6 +69,7 @@ pub struct Output {
 struct Shared {
     decks: [SharedDeck; DECKS],
     master: AtomicU32,
+    pads: AtomicU32,
 }
 
 #[derive(Default)]
@@ -143,6 +148,11 @@ impl Control {
         }
     }
 
+    /// Pads that sound now, one bit each.
+    pub fn pads(&self) -> u32 {
+        self.shared.pads.load(Relaxed)
+    }
+
     pub fn master_level(&self) -> f32 {
         f32::from_bits(self.shared.master.swap(0, Relaxed))
     }
@@ -160,6 +170,8 @@ pub struct Engine {
     phones_volume: Smooth,
     phones_mix: Smooth,
     limiters: [Limiter; 2],
+    sampler: Sampler,
+    sampler_volume: Smooth,
     commands: Consumer<Cmd>,
     done: Producer<Arc<Track>>,
     shared: Arc<Shared>,
@@ -171,7 +183,7 @@ pub struct Engine {
 pub fn engine(out_rate: u32) -> (Control, Engine) {
     let (commands, take) = RingBuffer::new(1024);
     // As many as could ever be waiting, so handing a track back never fails.
-    let (give, done) = RingBuffer::new(1024 + DECKS);
+    let (give, done) = RingBuffer::new(1024 + DECKS + PADS);
     let shared = Arc::new(Shared::default());
     let rate = out_rate as f32;
     let engine = Engine {
@@ -184,6 +196,8 @@ pub fn engine(out_rate: u32) -> (Control, Engine) {
         phones_volume: Smooth::new(1.0, rate),
         phones_mix: Smooth::new(0.0, rate),
         limiters: [Limiter::new(rate), Limiter::new(rate)],
+        sampler: Sampler::new(out_rate as f64),
+        sampler_volume: Smooth::new(1.0, rate),
         commands: take,
         done: give,
         shared: shared.clone(),
@@ -217,6 +231,13 @@ impl Engine {
         let (i, cmd) = match cmd {
             Cmd::Deck(i, cmd) if i < DECKS => (i, cmd),
             Cmd::Deck(..) => return,
+            Cmd::Pad(i, cmd) => {
+                if let Some(old) = self.sampler.apply(i, cmd) {
+                    let _ = self.done.push(old);
+                }
+                return;
+            }
+            Cmd::Sampler(v) => return self.sampler_volume.to = v.clamp(0.0, 1.0),
             Cmd::Crossfader(v) => return self.crossfader.to = v.clamp(-1.0, 1.0),
             Cmd::Master(v) => return self.master.to = v.clamp(0.0, 1.0),
             Cmd::PhonesVolume(v) => return self.phones_volume.to = v.clamp(0.0, 1.0),
@@ -357,6 +378,17 @@ impl Engine {
             }
             raise(&self.shared.decks[i].level, peak);
         }
+        sound = [[0.0; 2]; BLOCK];
+        self.sampler.render(&mut sound, &self.read);
+        for (out, x) in self.block.iter_mut().zip(&sound) {
+            let v = self.sampler_volume.next();
+            for side in 0..2 {
+                out.master[side] += x[side] * v;
+                // A console that mixes by itself gets the pads on its last channel.
+                out.decks[DECKS - 1][side] += x[side] * v;
+            }
+        }
+        self.shared.pads.store(self.sampler.playing(), Relaxed);
         let mut peak = 0.0f32;
         for out in &mut self.block {
             let (m, v, mix) = (self.master.next(), self.phones_volume.next(), self.phones_mix.next());
