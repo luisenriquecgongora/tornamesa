@@ -17,7 +17,19 @@ use tornamesa_live::{
 };
 
 #[derive(Default)]
-pub struct Live(Mutex<Option<Arc<Session>>>);
+pub struct Live(Arc<Mutex<Option<Arc<Session>>>>);
+
+impl Live {
+    /// Another handle on the same session, for work on other threads.
+    pub fn share(&self) -> Live {
+        Live(self.0.clone())
+    }
+}
+
+/// Whether any deck plays: heavy work waits until it does not.
+pub fn playing(live: &Live) -> bool {
+    lock(&live.0).as_ref().is_some_and(|s| (0..DECKS).any(|d| s.running(d).0))
+}
 
 /// One open sound card with its decks.
 pub struct Session {
@@ -112,10 +124,13 @@ pub async fn live_cards() -> Vec<Card> {
 
 #[tauri::command]
 pub async fn live_library(app: tauri::AppHandle, folder: String) -> Result<library::Library, String> {
+    let cache = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        library::read(Path::new(&folder), &|done, total| {
+        let mut found = library::read(Path::new(&folder), &|done, total| {
             let _ = app.emit("live-library", (done, total));
-        })
+        })?;
+        crate::analyze::fill(&cache, &mut found.songs);
+        Ok(found)
     })
     .await
     .map_err(|e| e.to_string())?

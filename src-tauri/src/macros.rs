@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use tauri::Manager;
 
 const OWN: &str = ".tornamesa";
 const UNKNOWN: &str = "Unknown";
@@ -431,17 +432,31 @@ fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
+fn cache(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path().app_local_data_dir().map_err(|e| e.to_string())
+}
+
+/// What Tornamesa found out about the songs moves with them.
+fn followed(cache: &Path, done: Result<Done, String>) -> Result<Done, String> {
+    if let Ok(d) = &done {
+        crate::analyze::moved(cache, &d.paths);
+    }
+    done
+}
+
 async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
 /// Shows what a macro would do. `genres` are ones the person accepted for songs without one.
 #[tauri::command]
-pub async fn macro_plan(state: tauri::State<'_, Macros>, folder: String, kind: Kind, genres: HashMap<String, String>) -> Result<Preview, String> {
+pub async fn macro_plan(app: tauri::AppHandle, state: tauri::State<'_, Macros>, folder: String, kind: Kind, genres: HashMap<String, String>) -> Result<Preview, String> {
+    let cache = cache(&app)?;
     let (root, dir, preview) = work(move || {
         let dir = PathBuf::from(folder.trim());
         let root = tracks::drive_root(&dir);
         let mut songs = library::read(&dir, &|_, _| ())?.songs;
+        crate::analyze::fill(&cache, &mut songs);
         library::fill_tags(&mut songs);
         songs.iter_mut().filter(|s| s.genre.trim().is_empty()).for_each(|s| s.genre = genres.get(&s.path).cloned().unwrap_or_default());
         let p = plan(&root, &dir, &songs, kind);
@@ -454,11 +469,12 @@ pub async fn macro_plan(state: tauri::State<'_, Macros>, folder: String, kind: K
 
 /// Carries out the preview that was shown last, except the songs that were left out.
 #[tauri::command]
-pub async fn macro_apply(state: tauri::State<'_, Macros>, without: Vec<String>) -> Result<Done, String> {
+pub async fn macro_apply(app: tauri::AppHandle, state: tauri::State<'_, Macros>, without: Vec<String>) -> Result<Done, String> {
     let (root, _, mut moves) = crate::live::lock(&state.0).take().ok_or("look at the preview first")?;
     let without: HashSet<String> = without.into_iter().collect();
     moves.retain(|m| !without.contains(&m.from));
-    work(move || apply(&root, &moves, now())).await
+    let cache = cache(&app)?;
+    work(move || followed(&cache, apply(&root, &moves, now()))).await
 }
 
 /// How many songs the last macro moved, if it can be undone.
@@ -468,8 +484,9 @@ pub async fn macro_last(folder: String) -> Option<usize> {
 }
 
 #[tauri::command]
-pub async fn macro_undo(folder: String) -> Result<Done, String> {
-    work(move || undo(&tracks::drive_root(Path::new(folder.trim())))).await
+pub async fn macro_undo(app: tauri::AppHandle, folder: String) -> Result<Done, String> {
+    let cache = cache(&app)?;
+    work(move || followed(&cache, undo(&tracks::drive_root(Path::new(folder.trim()))))).await
 }
 
 /// Removes folders that hold no files at all. Anything else stays.

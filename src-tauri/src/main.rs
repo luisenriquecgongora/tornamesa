@@ -2,10 +2,12 @@
 // The window and the command line both list drives, scan a music folder and prepare a drive.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod analyze;
 mod anlz;
 mod audio;
 mod automix;
 mod beats;
+mod brain;
 mod console;
 mod drives;
 mod export;
@@ -236,6 +238,7 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(Running::default())
+        .manage(analyze::Analyze::default())
         .manage(macros::Macros::default())
         .manage(live::Live::default())
         .manage(console::Console::default())
@@ -256,6 +259,9 @@ fn main() {
             live::live_pad,
             live::live_pad_load,
             live::live_state,
+            analyze::analyze_all,
+            brain::brain_models,
+            brain::brain_ask,
             macros::macro_plan,
             macros::macro_apply,
             macros::macro_last,
