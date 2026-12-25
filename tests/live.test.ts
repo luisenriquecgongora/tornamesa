@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { beatsBetween, bpmAt, clock, guess, mixesWith, percent, pick, wheel, type DeckNow, type Song } from "../src/live.ts";
+import { readFileSync } from "node:fs";
+import { DECK_JOBS, DESK_JOBS, DESK_START, jobsToTeach, moved, beatsBetween, bpmAt, clock, guess, handSpeed, keyColour, mixesWith, percent, pick, turned, wheel, type DeckNow, type Song } from "../src/live.ts";
 
 test("times and tempo read like on a player", () => {
   assert.deepEqual([clock(83.4), clock(-1), clock(600)], ["1:23", "0:00", "10:00"]);
@@ -21,8 +22,31 @@ test("keys go on the wheel", () => {
   assert.deepEqual([mixesWith("Am", "Em"), mixesWith("Am", "C"), mixesWith("1A", "12A"), mixesWith("Am", "Bm"), mixesWith("Am", null)], [true, true, true, false, false]);
 });
 
+test("the platter turns at 33 rpm and follows a hand across the top", () => {
+  assert.deepEqual([turned(0), turned(0.9), turned(1.8), turned(-0.45)], [0, 180, 0, 270]);
+  assert.ok(Math.abs(handSpeed(360 / 1.8 * 0.02, 20) - 1) < 1e-9, "turning as fast as the record is normal speed");
+  assert.ok(handSpeed(-358, 10) > 0 && handSpeed(358, 10) < 0, "passing 12 o'clock is a small step");
+  assert.equal(keyColour("Am"), keyColour("8A"));
+  assert.equal(keyColour(null), undefined);
+});
+
+test("the console functions are the same here and in Rust, in the same order", () => {
+  const rust = readFileSync("src-tauri/src/console.rs", "utf8");
+  const list = (name: string) => [...rust.split(`const ${name}:`)[1].split("];")[0].matchAll(/\("(\w+)", Need::(\w+)\)/g)].map((m) => [m[1], m[2].toLowerCase()]);
+  assert.deepEqual(DECK_JOBS.map((j) => [j.id, j.need]), list("DECK_JOBS"));
+  assert.deepEqual(DESK_JOBS.map((j) => [j.id, j.need]), list("DESK_JOBS"));
+  assert.ok(jobsToTeach(true).every((j) => !j.mixer) && jobsToTeach(false).some((j) => j.id === "1.fader"));
+});
+
+test("a moved control shows at once, and only on its own deck", () => {
+  const d = moved(moved(DESK_START, { do: "low", value: -1 }, 1), { do: "crossfader", value: 0.5 });
+  assert.deepEqual([d.decks[0].low, d.decks[1].low, d.crossfader, DESK_START.decks[1].low], [0, -1, 0.5, 0]);
+  assert.equal(moved(d, { do: "play" }, 0), d);
+  assert.equal(moved(d, { do: "seek", value: 3 }, 0), d);
+});
+
 test("songs are searched and sorted, empty values last", () => {
-  const s = (title: string, artist: string, bpm: number | null, key: string | null): Song => ({ path: title, title, artist, bpm, key });
+  const s = (title: string, artist: string, bpm: number | null, key: string | null): Song => ({ path: title, title, artist, bpm, key, length: null });
   const songs = [s("Uno", "Zed", 128, "Am"), s("Dos", "Ana", null, null), s("Tres", "Ana", 95, "C")];
   assert.deepEqual(pick(songs, null, "", "bpm", false).map((x) => x.title), ["Tres", "Uno", "Dos"]);
   assert.deepEqual(pick(songs, null, "", "bpm", true).map((x) => x.title), ["Uno", "Tres", "Dos"]);
