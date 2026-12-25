@@ -65,6 +65,9 @@ flowchart LR
   computer's own drive, and needs `--replace` to replace an existing export. CLI only for now; the app
   screen comes in phase 6.
 
+`tools/xdj-probe/` is a separate program, not part of the app: it records what a DJ console sends over
+USB and which audio channels it offers, to plan Tornamesa Live. See its `README.md`.
+
 ## Where it is going
 
 ```mermaid
