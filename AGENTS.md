@@ -23,7 +23,7 @@ with stems and console control. Same conventions as the other Oracliom repos.
   (`.tornamesa/`) on the chosen drive. Anything else on the drive (backups, documents) is never touched.
 - **Never auto-delete.** Replacing an existing `PIONEER` export needs a preview and an explicit yes.
 - **No telemetry.** Track lists and analysis stay on the machine; nothing is uploaded. The AI helper is off by
-  default, only talks to this computer, and never runs while a deck plays.
+  default, only talks to SyntheticBrain on this computer, and never runs while a deck plays.
 - **Licences:** no GPL/AGPL code (rbox, Essentia, libKeyFinder) and no non-commercial models (madmom).
   Permissive (MIT, BSD, Apache, MPL-2.0) only; record each dependency's licence in `docs/RESEARCH.md`.
 - **OneLibrary (`exportLibrary.db`) stays experimental** and off by default until the legal check and a
@@ -68,7 +68,7 @@ with stems and console control. Same conventions as the other Oracliom repos.
 | `src-tauri/src/automix.rs`, `src-tauri/live/src/mix.rs` | Automix: carries out, and plans, the change from song to song. |
 | `src-tauri/src/macros.rs` | Rearranges and renames music with preview, journal and undo; duplicates. |
 | `src-tauri/src/analyze.rs` | Finds beat and key for a whole folder while no deck plays. |
-| `src-tauri/src/brain.rs`, `src/brain.ts` | The optional local AI helper; checks every answer. |
+| `src-tauri/src/brain.rs`, `src/brain.ts` | The optional AI helper through SyntheticBrain, like Yapper; checks every answer. |
 | `src/crates.ts` | Smart and fixed crates made in Tornamesa. |
 | `src-tauri/src/library.rs` | Song list, crates and folders for the DJ screen. |
 | `src-tauri/live/` | The DJ engine crate: decks, sync, mixer, sampler, stems, sound cards, ASIO. |

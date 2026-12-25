@@ -48,8 +48,8 @@ Big jobs on the whole collection. Each shows what it would do first, asks, and c
 - **Reorganize** songs into folders by genre, BPM and key, artist, year or month added. Serato's library and crates
   are updated, with a backup.
 - **Clean up names**, **find duplicates** (put aside, never deleted), **smart crates** and **analyze everything**.
-- **AI helper**, off by default: makes crates from a description and suggests genres with a model on your own
-  computer (Brainito or Ollama). It never runs while music plays.
+- **AI helper**, off by default: makes crates from a description and suggests genres with the model active in
+  SyntheticBrain, on your own computer. It never runs while music plays.
 
 ## Three ways to prepare a drive
 

@@ -154,8 +154,11 @@ flowchart LR
 The journal is written before the first file moves, so even a run cut off by a power loss can be undone. A
 Serato file that is not built the way we know stops the whole run.
 
-The AI helper (`brain.rs`) refuses any address outside this computer, refuses to start while a deck plays, hangs
-up when one starts, and asks the model to leave the memory after each answer. `brain.ts` turns answers into rules
+The AI helper (`brain.rs`) uses SyntheticBrain, the model manager shared with Yapper and the PlaatoOS Companion: it
+asks for the active model, uses the same context size so no second copy is loaded, skips models with a
+non-commercial licence, and reads the access key from the file SyntheticBrain writes, sending it only to
+127.0.0.1. It refuses to start while a deck plays and hangs up when one starts. Afterwards it frees the model if
+Tornamesa loaded it and no other app used it in the last 10 minutes. `brain.ts` turns answers into rules
 over the real song list, so a made-up song or genre cannot get in.
 
 ## Where it is going
