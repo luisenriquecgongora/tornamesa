@@ -6,6 +6,7 @@
 use crate::anlz;
 use crate::audio;
 use crate::beats;
+use crate::key;
 use crate::pdb;
 use crate::rekordbox_xml::{self, RbLibrary};
 use crate::serato::{self, path_key};
@@ -54,6 +55,8 @@ pub struct Report {
     pub beats_found: usize,
     /// Tracks listened to that have no steady beat.
     pub beats_unclear: usize,
+    /// Tracks with no key in their tags whose key Tornamesa found itself.
+    pub keys_found: usize,
     pub with_cues: usize,
     pub cue_points: usize,
     pub playlists: usize,
@@ -87,6 +90,7 @@ struct Out {
     has_grid: bool,
     /// Tornamesa listened to it: whether it found a steady beat.
     listened: Option<bool>,
+    key_found: bool,
     cue_points: usize,
     analyze_path: String,
     playlist: String,
@@ -305,7 +309,8 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
             let earlier = if opts.beats && grid_from == Source::Analysis { saved.get(&key, stamp) } else { None };
             let listen = opts.beats && opts.write && grid_from == Source::Analysis && earlier.is_none();
 
-            let (analysis, sound) = match waveform::analyse_with_sound(path, listen) {
+            let known_key = tags.key.clone().or(db.and_then(|d| d.key.clone())).or(rbt.and_then(|t| t.key.clone()));
+            let (analysis, sound) = match waveform::analyse_with_sound(path, listen || known_key.is_none()) {
                 Ok(a) if a.0.duration_ms > 0 => a,
                 Ok(_) => {
                     fail(path, "no audio decoded".into());
@@ -328,6 +333,7 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
                     Err(e) => fail(path, e),
                 }
             }
+            let heard_key = if known_key.is_none() { key::find(&sound) } else { None };
             drop(sound);
             let tag_bpm = tags.bpm.or(db.and_then(|d| d.bpm)).or(rbt.and_then(|t| t.bpm));
             let beats = match grid_from {
@@ -375,12 +381,7 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
                 .map(|b| b.bpm)
                 .or(tag_bpm)
                 .unwrap_or(0.0);
-            let musical_key = tags
-                .key
-                .clone()
-                .or(db.and_then(|d| d.key.clone()))
-                .or(rbt.and_then(|t| t.key.clone()))
-                .unwrap_or_default();
+            let musical_key = known_key.or(heard_key.map(String::from)).unwrap_or_default();
             let album_artist = if meta.album_artist.is_empty() { artist.clone() } else { meta.album_artist };
             Some(Out {
                 player_path,
@@ -401,6 +402,7 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
                 sample_rate: analysis.sample_rate,
                 bits: analysis.bits,
                 has_grid: !beats.is_empty(),
+                key_found: heard_key.is_some(),
                 listened: heard.map(|g| g.is_some()),
                 cue_points: cues.len(),
                 analyze_path: format!("/{dir}/ANLZ0000.DAT"),
@@ -537,6 +539,7 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
         without_grid: outs.iter().filter(|o| !o.has_grid).count(),
         beats_found: outs.iter().filter(|o| o.listened == Some(true)).count(),
         beats_unclear: outs.iter().filter(|o| o.listened == Some(false)).count(),
+        keys_found: outs.iter().filter(|o| o.key_found).count(),
         with_cues: outs.iter().filter(|o| o.cue_points > 0).count(),
         cue_points: outs.iter().map(|o| o.cue_points).sum(),
         playlists,
@@ -555,6 +558,9 @@ pub fn summary(r: &Report) -> String {
     );
     if r.beats_found + r.beats_unclear > 0 {
         s += &format!("  beats found by listening: {} (no steady beat: {})\n", r.beats_found, r.beats_unclear);
+    }
+    if r.keys_found > 0 {
+        s += &format!("  keys found by listening: {}\n", r.keys_found);
     }
     if r.wrote {
         s += &format!("  wrote {} files, {:.1} MB, to {}\n", r.files_written, r.bytes_written as f64 / 1e6, r.pioneer_dir);
@@ -786,6 +792,34 @@ mod tests {
         run(true, true, true);
         assert_eq!(std::fs::read(drive.join(".tornamesa/beats.jsonl")).unwrap(), saved, "not worked out twice");
         assert_eq!(std::fs::read(&song).unwrap(), bytes, "music is only read");
+        std::fs::remove_dir_all(&drive).unwrap();
+    }
+
+    /// A missing key is found from the sound; a tag's own key is kept, even when it disagrees.
+    #[test]
+    fn finds_missing_keys_and_keeps_tagged_ones() {
+        use id3::TagLike;
+        let drive = std::env::temp_dir().join(format!("tornamesa-keys-{}", std::process::id()));
+        std::fs::create_dir_all(drive.join("_Serato_")).unwrap();
+        std::fs::create_dir_all(drive.join("Music")).unwrap();
+        // A minor: Am, Dm, Em, Am.
+        let sound = crate::key::tests::chords(44_100, &[[57, 60, 64], [62, 65, 69], [64, 67, 71], [57, 60, 64]], 2);
+        for name in ["Plain.wav", "Tagged.wav"] {
+            let song = drive.join("Music").join(name);
+            wav(&song, 8);
+            let mut bytes = std::fs::read(&song).unwrap()[..44].to_vec();
+            bytes.extend(sound.iter().flat_map(|v| ((v.clamp(-1.0, 1.0) * 32_000.0) as i16).to_le_bytes()));
+            std::fs::write(&song, &bytes).unwrap();
+        }
+        let mut tag = id3::Tag::new();
+        tag.set_text("TKEY", "Ebm");
+        tag.write_to_path(drive.join("Music/Tagged.wav"), id3::Version::Id3v24).unwrap();
+        let scan = tracks::Options { folder: drive.join("Music"), mode: Mode::Auto, rekordbox_xml: None };
+        let report = prepare_unguarded(&Options { scan, write: true, replace: false, limit: None, beats: false }, &|_, _| {}).unwrap();
+        assert_eq!((report.tracks, report.keys_found), (2, 1));
+        let pdb = std::fs::read(drive.join("PIONEER/rekordbox/export.pdb")).unwrap();
+        let keys = rows(&pdb, rekordcrate::pdb::PageType::Keys);
+        assert!(keys.len() == 2 && keys.iter().any(|k| k.contains("\"Am\"")) && keys.iter().any(|k| k.contains("\"Ebm\"")), "{keys:?}");
         std::fs::remove_dir_all(&drive).unwrap();
     }
 }
