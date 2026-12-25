@@ -4,6 +4,7 @@
 
 mod anlz;
 mod audio;
+mod beats;
 mod drives;
 mod export;
 mod pdb;
@@ -97,7 +98,7 @@ fn cli_scan(args: &[String]) -> Result<(), String> {
 
 fn cli_prepare(args: &[String]) -> Result<(), String> {
     let folder = flag_value(args, "--prepare").ok_or(
-        "usage: tornamesa --prepare <folder> [--mode mixed|serato|auto] [--rekordbox-xml <file>] [--limit N] [--write [--replace]] [--json]",
+        "usage: tornamesa --prepare <folder> [--mode mixed|serato|auto] [--rekordbox-xml <file>] [--limit N] [--beats] [--write [--replace]] [--json]",
     )?;
     let has = |f: &str| args.iter().any(|a| a == f);
     let opts = export::Options {
@@ -108,6 +109,7 @@ fn cli_prepare(args: &[String]) -> Result<(), String> {
         },
         write: has("--write"),
         replace: has("--replace"),
+        beats: has("--beats"),
         limit: flag_value(args, "--limit").map(|n| n.parse().map_err(|_| format!("--limit needs a number, got {n}"))).transpose()?,
     };
     let folder = std::path::absolute(&opts.scan.folder).unwrap_or_else(|_| opts.scan.folder.clone());

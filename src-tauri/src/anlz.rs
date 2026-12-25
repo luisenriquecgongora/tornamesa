@@ -286,6 +286,20 @@ pub fn beats_from_serato(grid: &[GridMarker], duration_ms: u32) -> Vec<Beat> {
     out
 }
 
+/// Beats from a grid Tornamesa found itself, from the start of the track to its end.
+pub fn beats_from_analysis(grid: &crate::beats::Grid, duration_ms: u32) -> Vec<Beat> {
+    if grid.bpm <= 0.0 {
+        return Vec::new();
+    }
+    let step = 60.0 / grid.bpm;
+    let before = (grid.first_bar_s / step).floor() as i64;
+    (-before..)
+        .map(|i| (i, ((grid.first_bar_s + i as f64 * step) * 1000.0).round().max(0.0) as u32))
+        .take_while(|(_, ms)| *ms < duration_ms)
+        .map(|(i, time_ms)| Beat { number: i.rem_euclid(4) as u8 + 1, bpm: grid.bpm, time_ms })
+        .collect()
+}
+
 /// Beats from rekordbox TEMPO entries (each: start, tempo, beat number at the start).
 pub fn beats_from_rekordbox(tempos: &[Tempo], duration_ms: u32) -> Vec<Beat> {
     let mut out = Vec::new();
