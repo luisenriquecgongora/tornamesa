@@ -62,6 +62,10 @@ tornamesa --prepare F:\Music --write --replace   replace an existing export
 tornamesa --version
 ```
 
+`--write` needs a USB stick or external drive: players cannot read the computer's own drive, so
+Tornamesa refuses to write there. `--limit` cannot replace an existing export, because the drive would
+keep only those few tracks.
+
 ## Develop
 
 ```
