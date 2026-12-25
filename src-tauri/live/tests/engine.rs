@@ -174,6 +174,24 @@ fn two_synced_songs_stay_together_for_five_minutes() {
 }
 
 #[test]
+fn a_synced_song_started_at_its_very_beginning_is_on_the_beat_at_once() {
+    for wait in [0.1, 0.3, 0.5, 0.7, 0.9, 1.1] {
+        let (mut c, mut e) = engine(RATE);
+        c.deck(0, DeckCmd::Load(clicks(RATE, 20.0, 0.685, 126.05), 0.0));
+        c.deck(1, DeckCmd::Load(clicks(RATE, 20.0, 0.142, 80.0), 0.0));
+        c.deck(0, DeckCmd::Play);
+        run(&mut e, wait);
+        c.deck(1, DeckCmd::Sync(true));
+        c.deck(1, DeckCmd::Play);
+        run(&mut e, 0.05);
+        let lead = (c.state(0).seconds - 0.685) * 126.05 / 60.0 / 2.0;
+        let own = (c.state(1).seconds - 0.142) * 80.0 / 60.0;
+        let off = (lead - own) - (lead - own).round();
+        assert!(off.abs() < 0.01, "{off} beats apart after {wait} s");
+    }
+}
+
+#[test]
 fn a_nudge_moves_a_synced_deck_and_it_stays_there() {
     let (mut c, mut e) = engine(RATE);
     for (d, bpm) in [(0, 120.0), (1, 60.5)] {

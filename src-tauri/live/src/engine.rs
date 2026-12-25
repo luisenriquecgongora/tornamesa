@@ -118,6 +118,12 @@ impl Control {
         f64::from_bits(self.shared.decks[deck].seconds.load(Relaxed))
     }
 
+    /// (playing, synced, looping), without touching the level meter.
+    pub fn running(&self, deck: usize) -> (bool, bool, bool) {
+        let d = &self.shared.decks[deck];
+        (d.playing.load(Relaxed), d.synced.load(Relaxed), d.looping[1].load(Relaxed) != 0)
+    }
+
     pub fn state(&self, deck: usize) -> DeckState {
         let d = &self.shared.decks[deck];
         let get = |a: &AtomicU64| f64::from_bits(a.load(Relaxed));
@@ -293,7 +299,9 @@ impl Engine {
             let d = &mut self.decks[i];
             d.tempo = tempo;
             if let (true, Some(bpm)) = (behind.abs() > 0.002, d.bpm()) {
-                d.seek(d.seconds() + behind * 60.0 / bpm);
+                let to = d.seconds() + behind * 60.0 / bpm;
+                // There is nothing before the start of a song: take the next beat instead.
+                d.seek(if to < 0.0 { to + 60.0 / bpm } else { to });
             }
         }
     }
