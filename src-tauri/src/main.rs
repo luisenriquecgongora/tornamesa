@@ -8,6 +8,8 @@ mod beats;
 mod drives;
 mod export;
 mod key;
+mod library;
+mod live;
 mod pdb;
 mod pdb_defaults;
 mod rekordbox_xml;
@@ -231,7 +233,22 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![drives, scan, check, prepare, stop])
+        .manage(live::Live::default())
+        .invoke_handler(tauri::generate_handler![
+            drives,
+            scan,
+            check,
+            prepare,
+            stop,
+            live::live_library,
+            live::live_cards,
+            live::live_open,
+            live::live_close,
+            live::live_load,
+            live::live_deck,
+            live::live_mixer,
+            live::live_state
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Tornamesa");
 }

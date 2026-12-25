@@ -4198,6 +4198,7 @@ dependencies = [
  "sysinfo",
  "tauri",
  "tauri-build",
+ "tornamesa-live",
  "walkdir 3.1.1",
 ]
 

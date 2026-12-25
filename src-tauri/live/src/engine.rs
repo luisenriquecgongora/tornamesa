@@ -113,6 +113,11 @@ impl Control {
         while self.done.pop().is_ok() {}
     }
 
+    /// Where a deck is, without touching its level meter.
+    pub fn seconds(&self, deck: usize) -> f64 {
+        f64::from_bits(self.shared.decks[deck].seconds.load(Relaxed))
+    }
+
     pub fn state(&self, deck: usize) -> DeckState {
         let d = &self.shared.decks[deck];
         let get = |a: &AtomicU64| f64::from_bits(a.load(Relaxed));
