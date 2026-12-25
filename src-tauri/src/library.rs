@@ -14,6 +14,8 @@ pub struct Song {
     pub artist: String,
     pub bpm: Option<f64>,
     pub key: Option<String>,
+    /// Seconds, when Serato knows it.
+    pub length: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -72,11 +74,17 @@ pub fn read(folder: &Path, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<L
                 title = t;
                 artist = if artist.is_empty() { a } else { artist };
             }
+            // Without an artist the title is often the whole file name.
+            if artist.is_empty() {
+                if let Some((a, t)) = title.split_once(" - ").map(|(a, t)| (a.trim().to_string(), t.trim().to_string())).filter(|(a, t)| !a.is_empty() && !t.is_empty()) {
+                    (artist, title) = (a, t);
+                }
+            }
             let n = done.fetch_add(1, Ordering::Relaxed) + 1;
             if n % 100 == 0 || n == files.len() {
                 progress(n, files.len());
             }
-            (key, Song { path: path.to_string_lossy().into(), title, artist, bpm, key: tone.filter(|k| !k.is_empty()) })
+            (key, Song { path: path.to_string_lossy().into(), title, artist, bpm, key: tone.filter(|k| !k.is_empty()), length: known.and_then(|k| k.length) })
         })
         .collect();
 

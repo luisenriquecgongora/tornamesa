@@ -86,6 +86,8 @@ pub struct LibraryTrack {
     pub genre: String,
     pub bpm: Option<f64>,
     pub key: Option<String>,
+    /// Length in seconds.
+    pub length: Option<f64>,
     pub missing: bool,
 }
 
@@ -106,6 +108,7 @@ pub fn parse_database(buf: &[u8]) -> HashMap<String, LibraryTrack> {
                 b"tgen" => t.genre = utf16be(v),
                 b"tbpm" => t.bpm = utf16be(v).trim().parse::<f64>().ok().filter(|b| *b > 0.0),
                 b"tkey" => t.key = Some(utf16be(v)).filter(|k| !k.trim().is_empty()),
+                b"tlen" => t.length = length(&utf16be(v)),
                 b"bmis" => t.missing = v.first() == Some(&1),
                 _ => {}
             }
@@ -115,6 +118,11 @@ pub fn parse_database(buf: &[u8]) -> HashMap<String, LibraryTrack> {
         }
     }
     out
+}
+
+/// Serato writes lengths as "04:12.34".
+fn length(text: &str) -> Option<f64> {
+    text.trim().split(':').try_fold(0.0, |sum, part| part.parse::<f64>().ok().map(|n| sum * 60.0 + n)).filter(|s| *s > 0.0)
 }
 
 /// Track paths in a `.crate` file, in crate order.
@@ -334,6 +342,7 @@ pub(crate) mod tests {
         assert_eq!(t.bpm, Some(124.0));
         assert_eq!(t.key.as_deref(), Some("8A"));
         assert!(!t.missing);
+        assert_eq!((length("04:12.50"), length("1:00:00"), length("")), (Some(252.5), Some(3600.0), None));
     }
 
     #[test]
