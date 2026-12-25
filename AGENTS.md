@@ -15,12 +15,15 @@ with stems and console control. Same conventions as the other Oracliom repos.
   target file, nature of change, and breaking impact; then go ahead.
 
 ### 2. Product invariants (never break these)
-- **Music files are read-only.** Tornamesa never moves, renames, converts or re-tags a music file, and
-  never copies music to another drive. It reads tags (Serato, ID3) without writing them.
-- **Write only Tornamesa's own folders.** Output goes to `PIONEER/` and Tornamesa's cache folder
+- **Music files are read-only, except for macros.** Tornamesa never converts, re-tags or copies a music file.
+  Only a macro (`macros.rs`) may move or rename one, and only on the same drive, after a preview and an explicit
+  yes, with a journal written first and an undo. It never replaces or deletes a file.
+- **Write only Tornamesa's own folders.** (Macros also update Serato's database and crates, after a backup, so
+  moved songs are not lost.) Output goes to `PIONEER/` and Tornamesa's cache folder
   (`.tornamesa/`) on the chosen drive. Anything else on the drive (backups, documents) is never touched.
 - **Never auto-delete.** Replacing an existing `PIONEER` export needs a preview and an explicit yes.
-- **No telemetry.** Track lists and analysis stay on the machine; nothing is uploaded.
+- **No telemetry.** Track lists and analysis stay on the machine; nothing is uploaded. The AI helper is off by
+  default, only talks to this computer, and never runs while a deck plays.
 - **Licences:** no GPL/AGPL code (rbox, Essentia, libKeyFinder) and no non-commercial models (madmom).
   Permissive (MIT, BSD, Apache, MPL-2.0) only; record each dependency's licence in `docs/RESEARCH.md`.
 - **OneLibrary (`exportLibrary.db`) stays experimental** and off by default until the legal check and a
@@ -62,8 +65,13 @@ with stems and console control. Same conventions as the other Oracliom repos.
 | `src-tauri/src/tracks.rs` | The read-only scan: sources per mode, playlists, report. |
 | `src-tauri/src/live.rs` | DJ screen commands; the session that remembers where every control stands. |
 | `src-tauri/src/console.rs` | DJ consoles over MIDI: learned controls, actions, lights. |
+| `src-tauri/src/automix.rs`, `src-tauri/live/src/mix.rs` | Automix: carries out, and plans, the change from song to song. |
+| `src-tauri/src/macros.rs` | Rearranges and renames music with preview, journal and undo; duplicates. |
+| `src-tauri/src/analyze.rs` | Finds beat and key for a whole folder while no deck plays. |
+| `src-tauri/src/brain.rs`, `src/brain.ts` | The optional local AI helper; checks every answer. |
+| `src/crates.ts` | Smart and fixed crates made in Tornamesa. |
 | `src-tauri/src/library.rs` | Song list, crates and folders for the DJ screen. |
-| `src-tauri/live/` | The DJ engine crate: decks, sync, mixer, stems, sound cards, ASIO. |
+| `src-tauri/live/` | The DJ engine crate: decks, sync, mixer, sampler, stems, sound cards, ASIO. |
 | `src/LiveView.tsx`, `src/live.ts` | The DJ screen and its pure logic. |
 | `scripts/fetch_models.py` | Fetches the stem models (not in git). `scripts/draw_logo.py` draws the logo. |
 | `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--scan`, `--prepare`, `--version`). |
@@ -100,7 +108,8 @@ with stems and console control. Same conventions as the other Oracliom repos.
 - Never force-push or rewrite published history.
 - Never commit build output, `node_modules/` or `src-tauri/target/`.
 - Never delete user files without an explicit, per-item confirmation from the user.
-- Never write anywhere on a music drive except `PIONEER/` and Tornamesa's cache folder.
+- Never write anywhere on a music drive except `PIONEER/` and Tornamesa's cache folder. Macros are the one
+  exception (section 2). Never try them on a real drive in tests: use a throwaway folder.
 
 ### 10. Documentation
 - Explain structure and flows with text plus a colored Mermaid diagram (palette in

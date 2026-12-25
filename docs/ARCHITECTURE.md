@@ -127,6 +127,37 @@ flowchart LR
 - **Mix on console** sends each deck to its own output pair and hides the mixer on screen.
 - **Nothing is written to the music drive.** Grids found while playing are kept in the app's data folder.
 
+### Automix
+
+`mix.rs` plans a change from the two songs' grids and where their music starts and ends: a beat-matched blend of
+up to 64 beats on a phrase, a filtered cut when the tempos are over 8% apart, or a fade when no beat is known.
+`automix.rs` looks at the decks 100 times a second and moves the normal controls, so the screen shows it and
+anybody can take over. Its tests run a real engine without a sound card.
+
+## Macros
+
+```mermaid
+flowchart LR
+    songs["Song list and tags"]:::input --> plan["macros.rs: plan<br/>changes nothing"]:::ours
+    plan --> yes{"Preview<br/>and a yes"}:::gate
+    yes --> journal["Journal + Serato backup<br/>.tornamesa/moves"]:::output
+    journal --> move["Rename files<br/>never replace one"]:::ours
+    move --> serato["Point Serato at them<br/>database V2, crates"]:::output
+    serato -- cannot be updated --> back["Files go back"]:::ours
+    journal -- Undo --> move
+    classDef ours fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef input fill:#ede9fe,stroke:#7c3aed,color:#3b0764
+    classDef gate fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef output fill:#dcfce7,stroke:#16a34a,color:#14532d
+```
+
+The journal is written before the first file moves, so even a run cut off by a power loss can be undone. A
+Serato file that is not built the way we know stops the whole run.
+
+The AI helper (`brain.rs`) refuses any address outside this computer, refuses to start while a deck plays, hangs
+up when one starts, and asks the model to leave the memory after each answer. `brain.ts` turns answers into rules
+over the real song list, so a made-up song or genre cannot get in.
+
 ## Where it is going
 
 ```mermaid

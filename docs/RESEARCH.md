@@ -140,6 +140,7 @@ Waveforms only affect what the screen shows, never playback, cues or sync.
 | audio_thread_priority (Rust) | Puts the sound thread first (through cpal `realtime`) | MPL-2.0 | Stops dropouts on a busy computer |
 | rtrb (Rust) | Queue without locks | MIT / Apache-2.0 | Carries commands to the sound thread |
 | midir (Rust) | MIDI input and output | MIT | Talks to DJ consoles |
+| ureq 3 (Rust) | Small HTTP client, built without TLS | MIT / Apache-2.0 | Asks the optional AI helper on this computer |
 | Spleeter 4 stems (Deezer, 2019) | Splits a song into vocals, drums, bass and the rest | MIT for "source code and pre-trained models" in the [paper](https://doi.org/10.21105/joss.02154). The README names only the code, and deezer/spleeter#898 asks about it without an answer | Ships in the app, fetched by `scripts/fetch_models.py` with fixed checksums, never committed. ONNX export by Best-Practice on Hugging Face (Apache-2.0); its weights equal Deezer's bit for bit |
 | madmom | Beat tracking (DBN) | Code BSD; models non-commercial; DBN patented | **Not usable** |
 | Essentia, libKeyFinder | Key detection | AGPL-3.0 / GPL-3.0 | **Not usable**; `key.rs` is our own simple method instead |

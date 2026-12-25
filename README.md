@@ -36,7 +36,20 @@ The **Play** screen is a DJ program with two decks. Open your music folder, doub
 - **DJ consoles** over MIDI: pick yours, press "Set up" and Tornamesa asks for one control at a time.
   Whatever you move on the console also moves on the screen.
 
+- **Automix** plays the open crate by itself: it picks songs with a close tempo and a key that mixes, matches the
+  beat, changes on a phrase, swaps the bass and never lets two voices sing at once.
+- **Sampler**: four banks of eight pads for short sounds from your crates.
+
 It has not been tried on a real console yet. Setting new cues and recording are not there yet.
+
+## Macros
+
+Big jobs on the whole collection. Each shows what it would do first, asks, and can be undone.
+- **Reorganize** songs into folders by genre, BPM and key, artist, year or month added. Serato's library and crates
+  are updated, with a backup.
+- **Clean up names**, **find duplicates** (put aside, never deleted), **smart crates** and **analyze everything**.
+- **AI helper**, off by default: makes crates from a description and suggests genres with a model on your own
+  computer (Brainito or Ollama). It never runs while music plays.
 
 ## Three ways to prepare a drive
 
