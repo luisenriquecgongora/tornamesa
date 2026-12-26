@@ -86,6 +86,9 @@ flowchart LR
   quick, so it always runs, in previews too. Against 187 tracks with Serato keys, 4 in 5 get a key: about
   two thirds of those are the same as Serato's, and 94% mix well with it.
 
+`tools/xdj-probe/` is a separate program, not part of the app: it records what a DJ console sends over
+USB and which audio channels it offers, to plan Tornamesa Live. See its `README.md`.
+
 ## Where it is going
 
 ```mermaid

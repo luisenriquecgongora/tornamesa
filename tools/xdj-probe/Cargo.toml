@@ -1,0 +1,16 @@
+[package]
+name = "xdj-probe"
+version = "0.0.0"
+description = "Hardware test: what a DJ console sends, and which audio channels it has"
+license = "LicenseRef-PolyForm-Shield-1.0.0"
+edition = "2021"
+publish = false
+
+# Its own workspace: never built with Tornamesa.
+[workspace]
+
+[dependencies]
+cpal = "0.18.2"
+hidapi = "2.6.7"
+midir = "0.11.2"
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "wav", "aiff", "flac", "pcm"] }

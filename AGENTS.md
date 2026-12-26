@@ -60,6 +60,7 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 | `src-tauri/src/export.rs` | "Prepare": writes the drive's `PIONEER` folder; preview by default. |
 | `src-tauri/src/tracks.rs` | The read-only scan: sources per mode, playlists, report. |
 | `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--scan`, `--prepare`, `--version`). |
+| `tools/xdj-probe/` | Standalone console test for Tornamesa Live; not part of the app build. |
 | `tests/` | Node test runner specs for the UI logic. |
 | `docs/ARCHITECTURE.md` | Colored diagrams of parts and data flow. |
 | `docs/RESEARCH.md` | Pioneer USB formats, players, libraries, licences and the phased plan. |
