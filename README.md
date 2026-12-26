@@ -93,6 +93,9 @@ tornamesa --version
 Tornamesa refuses to write there. `--limit` cannot replace an existing export, because the drive would
 keep only those few tracks.
 
+Run it again after adding music or changing cues: tracks that did not change are kept as they are, so only new and
+changed ones take time.
+
 `--beats` takes from ten seconds to over a minute per track, so a big library takes many hours. You can stop it
 at any time: finished tracks are remembered in `.tornamesa/` on the drive. A track without one steady
 beat (live drums, or an edit where the beat jumps) gets no grid, because a wrong one is worse than none.
