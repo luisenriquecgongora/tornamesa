@@ -7,6 +7,7 @@ mod audio;
 mod beats;
 mod drives;
 mod export;
+mod key;
 mod pdb;
 mod pdb_defaults;
 mod rekordbox_xml;

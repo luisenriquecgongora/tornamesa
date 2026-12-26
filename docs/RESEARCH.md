@@ -137,7 +137,7 @@ Waveforms only affect what the screen shows, never playback, cues or sync.
 | rten, rten-tensor (Rust) | Runs ONNX models on the CPU, no native library | MIT / Apache-2.0 | Runs Beat This! |
 | realfft (Rust) | Fast Fourier transform | MIT | Spectrogram for beat analysis |
 | madmom | Beat tracking (DBN) | Code BSD; models non-commercial; DBN patented | **Not usable** |
-| Essentia, libKeyFinder | Key detection | AGPL-3.0 / GPL-3.0 | **Not usable**; key detection needs a permissive method |
+| Essentia, libKeyFinder | Key detection | AGPL-3.0 / GPL-3.0 | **Not usable**; `key.rs` is our own simple method instead |
 
 ## Why OneLibrary waits
 
