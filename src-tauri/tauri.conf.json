@@ -20,6 +20,7 @@
         "minHeight": 640,
         "center": true,
         "maximized": true,
+        "dragDropEnabled": false,
         "visible": true
       }
     ],
