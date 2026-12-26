@@ -161,6 +161,9 @@ non-commercial licence, and reads the access key from the file SyntheticBrain wr
 Tornamesa loaded it and no other app used it in the last 10 minutes. `brain.ts` turns answers into rules
 over the real song list, so a made-up song or genre cannot get in.
 
+`tools/xdj-probe/` is a separate program, not part of the app: it records what a DJ console sends over
+USB and which audio channels it offers, to plan Tornamesa Live. See its `README.md`.
+
 ## Where it is going
 
 ```mermaid

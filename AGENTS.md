@@ -75,6 +75,7 @@ with stems and console control. Same conventions as the other Oracliom repos.
 | `src/LiveView.tsx`, `src/live.ts` | The DJ screen and its pure logic. |
 | `scripts/fetch_models.py` | Fetches the stem models (not in git). `scripts/draw_logo.py` draws the logo. |
 | `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--scan`, `--prepare`, `--version`). |
+| `tools/xdj-probe/` | Standalone console test for Tornamesa Live; not part of the app build. |
 | `tests/` | Node test runner specs for the UI logic. |
 | `docs/ARCHITECTURE.md` | Colored diagrams of parts and data flow. |
 | `docs/RESEARCH.md` | Pioneer USB formats, players, libraries, licences and the phased plan. |
