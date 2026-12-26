@@ -62,7 +62,8 @@ flowchart LR
   the mode's source, writes the track's analysis folder, then writes the database with one playlist
   folder per source (Serato crates, rekordbox, Folders). Without `--write` it is a preview that writes
   nothing. It writes only under `PIONEER/`, through temporary names, never deletes, refuses the
-  computer's own drive, and needs `--replace` to replace an existing export. CLI only for now; the app
+  computer's own drive (it checks the real disk, even when the folder has Serato data), and needs
+  `--replace` to replace an existing export, never together with `--limit`. CLI only for now; the app
   screen comes in phase 6.
 
 ## Where it is going

@@ -144,6 +144,21 @@ pub fn is_system_root(root: &Path) -> bool {
     r == system.trim_end_matches(['\\', '/']).to_ascii_uppercase()
 }
 
+/// The disk a folder is really on, following links: `C:\\`, `F:\\`, or `/Volumes/<name>` on a Mac.
+/// Unlike [`drive_root`], a `_Serato_` folder does not count: Serato also keeps one in the
+/// computer's own Music folder.
+fn volume_root(folder: &Path) -> std::io::Result<PathBuf> {
+    let real = std::fs::canonicalize(folder)?;
+    // Windows returns the verbatim form, `\\?\C:\Music`.
+    let text = real.to_string_lossy();
+    let real = text.strip_prefix(r"\\?\").map(PathBuf::from).unwrap_or_else(|| real.clone());
+    let parts: Vec<_> = real.components().collect();
+    if parts.len() >= 3 && parts[1].as_os_str() == "Volumes" {
+        return Ok(parts[..3].iter().collect());
+    }
+    Ok(real.ancestors().last().unwrap_or(&real).to_path_buf())
+}
+
 /// Writes a file through a temporary name so a half-written file never replaces a good one.
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
@@ -177,24 +192,40 @@ impl Names {
 }
 
 pub fn prepare(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<Report, String> {
-    let started = Instant::now();
     let folder = &opts.scan.folder;
     if !folder.is_dir() {
         return Err(format!("{} is not a folder", folder.display()));
     }
+    if opts.write {
+        let volume = volume_root(folder).map_err(|e| format!("could not find the drive of {}: {e}", folder.display()))?;
+        if is_system_root(&volume) {
+            return Err(format!(
+                "{} is on the computer's own drive, which players cannot read; put the music on a USB stick or external drive first",
+                folder.display()
+            ));
+        }
+    }
+    prepare_unguarded(opts, progress)
+}
+
+/// [`prepare`] without the system-drive check, so tests can write to a throwaway folder.
+fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<Report, String> {
+    let started = Instant::now();
+    // Absolute, so a relative folder still finds its drive.
+    let folder = &std::path::absolute(&opts.scan.folder).map_err(|e| e.to_string())?;
     let mode = opts.scan.mode;
     let root = drive_root(folder);
-    if opts.write && is_system_root(&root) {
-        return Err(format!(
-            "{} is the computer's own drive; Tornamesa only writes to an external music drive",
-            root.display()
-        ));
-    }
     let pioneer = root.join("PIONEER");
     let existing = pioneer.join("rekordbox").join("export.pdb").exists();
     if opts.write && existing && !opts.replace {
         return Err(format!(
             "{} already has a rekordbox export; preview first, then confirm replacing it",
+            root.display()
+        ));
+    }
+    if let (true, true, Some(n)) = (opts.write, existing, opts.limit) {
+        return Err(format!(
+            "--limit {n} would replace the whole export on {} with at most {n} tracks; run without --limit to replace it",
             root.display()
         ));
     }
@@ -509,16 +540,30 @@ mod tests {
         assert!(is_system_root(Path::new("C:\\")) || std::env::var("SystemDrive").is_ok_and(|d| d != "C:"));
         assert!(!is_system_root(Path::new("F:\\")));
         assert!(!is_system_root(Path::new("/Volumes/PortableSSD")));
-        let opts = Options {
-            scan: tracks::Options { folder: std::env::temp_dir(), mode: Mode::Auto, rekordbox_xml: None },
-            write: true,
-            replace: true,
-            limit: Some(0),
+    }
+
+    /// Serato keeps a `_Serato_` folder in the computer's own Music folder: it must not make that
+    /// folder pass for a music drive. A relative folder must not hide its drive either.
+    #[test]
+    fn a_serato_or_relative_folder_on_the_system_drive_is_refused() {
+        let music = std::env::temp_dir().join(format!("tornamesa-guard-{}", std::process::id()));
+        std::fs::create_dir_all(music.join("_Serato_")).unwrap();
+        let on_system = |p: &Path| is_system_root(&volume_root(p).unwrap());
+        let write = |folder: PathBuf| {
+            let scan = tracks::Options { folder, mode: Mode::Auto, rekordbox_xml: None };
+            prepare(&Options { scan, write: true, replace: true, limit: Some(0) }, &|_, _| {})
         };
-        if drive_root(&std::env::temp_dir()).parent().is_none() {
-            let e = prepare(&opts, &|_, _| {}).unwrap_err();
+        // Skipped where the temporary folder or the checkout is on another drive.
+        if on_system(&music) {
+            let e = write(music.clone()).unwrap_err();
+            assert!(e.contains("computer's own drive"), "{e}");
+            assert!(!music.join("PIONEER").exists());
+        }
+        if on_system(Path::new("src")) {
+            let e = write(PathBuf::from("src")).unwrap_err();
             assert!(e.contains("computer's own drive"), "{e}");
         }
+        std::fs::remove_dir_all(&music).unwrap();
     }
 
     #[test]
@@ -576,6 +621,7 @@ mod tests {
             replace,
             limit: None,
         };
+        let prepare = prepare_unguarded;
 
         let preview = prepare(&opts(false, false), &|_, _| {}).unwrap();
         assert_eq!((preview.tracks, preview.files_written), (2, 0));
@@ -601,6 +647,9 @@ mod tests {
 
         let again = prepare(&opts(true, false), &|_, _| {});
         assert!(again.is_err(), "an existing export is not replaced without a yes");
+        let limited = prepare(&Options { limit: Some(1), ..opts(true, true) }, &|_, _| {});
+        assert!(limited.unwrap_err().contains("--limit 1"));
+        assert_eq!(snapshot(&drive), after, "a limited run never shrinks an existing export");
         assert!(prepare(&opts(true, true), &|_, _| {}).unwrap().replaced_export);
         std::fs::remove_dir_all(&drive).unwrap();
     }

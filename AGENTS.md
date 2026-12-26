@@ -76,7 +76,7 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 - ANLZ layout changes must keep the byte-for-byte oracle passing:
   `TORNAMESA_ANLZ_ORACLE=<folder of rekordbox ANLZ files> cargo test rebuilt_sections -- --nocapture`.
 - Tests that write must use a throwaway folder containing `_Serato_`, so it is taken as the drive root;
-  otherwise the root is the volume (`C:\`). `export::prepare` refuses the system drive anyway.
+  otherwise the root is the volume (`C:\`). `export::prepare` refuses the system drive, so they call `prepare_unguarded`.
 - Node's type stripping keeps `import { type X }` as a runtime import: use `import type { X }` in
   modules the tests load.
 
