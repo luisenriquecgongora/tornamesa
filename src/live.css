@@ -85,13 +85,24 @@
 .mixer .crossfader { width: 100%; }
 .mixer .crossfader::-webkit-slider-thumb { width: 18px !important; }
 
-.songs { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 4px; }
-.songs nav, .song-list { background: #0E1012; border: 1px solid var(--line); min-height: 0; }
-.songs nav { overflow: auto; }
-.live .songs nav button { width: 100%; display: flex; align-items: center; gap: 7px; background: none; border: 0; border-radius: 0; font-weight: 400; font-size: 12px; padding: 4px 8px; white-space: nowrap; }
-.live .songs nav button:hover { background: #1B1E21; } .live .songs nav button.on { background: #0D3557; }
-.songs nav span { margin-left: auto; padding-left: 8px; color: var(--mute); font-family: var(--num); }
-.songs nav em { width: 9px; height: 7px; background: #6B737C; flex: none; } .songs nav em.crate { background: var(--amber); }
+.songs { flex: 1; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0; }
+.tree, .song-list { background: #0E1012; border: 1px solid var(--line); min-height: 0; }
+.tree { position: relative; margin-right: 4px; display: grid; grid-template-rows: auto minmax(0, 1fr); width: 250px; min-width: 150px; max-width: 60vw; }
+.tree-find { width: 100%; height: 28px; background: #050607; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); padding: 0 8px; font: 12px "Segoe UI", sans-serif; }
+.tree-rows { overflow: auto; } .tree-rows:focus-visible { outline-offset: -2px; }
+.tree h4 { position: sticky; top: 0; z-index: 1; margin: 0; display: flex; align-items: center; background: #1B1E21; color: var(--mute); font: 600 10px/20px "Segoe UI", sans-serif; letter-spacing: .08em; padding: 0 4px 0 0; }
+.live .tree h4 button { padding: 1px 6px; font-size: 10px; }
+.live .tree h4 .fold { flex: 1; display: flex; align-items: center; text-align: left; background: none; border: 0; padding: 0; height: 22px; color: var(--mute); letter-spacing: .08em; } .tree .fold i { width: 18px; text-align: center; font-style: normal; font-size: 15px; line-height: 20px; }
+.branch { display: flex; align-items: center; height: 23px; padding-right: 8px; white-space: nowrap; cursor: default; } .branch:hover { background: #1B1E21; } .branch.on { background: #0D3557; }
+.branch > i { width: 20px; flex: none; text-align: center; font-style: normal; color: #B4BBC2; font-size: 16px; line-height: 21px; } .branch > i:hover { color: var(--ink); }
+.branch > em { width: 10px; height: 8px; margin-right: 6px; background: #6B737C; flex: none; } .branch > em.crate { background: var(--amber); } .branch > em.own { background: var(--accent); } .branch > em.smart { background: none; border: 2px solid var(--accent); }
+.branch > span { overflow: hidden; text-overflow: ellipsis; flex: 1; } .branch > b { font: 12px var(--num); color: var(--mute); padding-left: 8px; }
+.branch.drop, .tree h4.drop { outline: 2px solid var(--green); outline-offset: -2px; }
+.live .branch button { display: none; padding: 1px 5px; margin-left: 3px; } .branch.on button, .branch:hover button { display: block; }
+.live .branch button.sure { display: block; color: var(--red); border-color: var(--red); }
+.branch input, .tree-new input { flex: 1; min-width: 0; width: 100%; background: #050607; border: 1px solid var(--accent); color: var(--ink); font: 12px "Segoe UI", sans-serif; padding: 1px 5px; }
+.tree-new { padding: 2px 6px; } .tree p { padding: 6px 10px; color: var(--mute); font-size: 11px; }
+.tree-edge { position: absolute; top: 0; right: -6px; width: 8px; height: 100%; cursor: ew-resize; touch-action: none; z-index: 2; } .tree-edge:hover { background: var(--accent); opacity: .5; }
 .song-list { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
 .rows { overflow: auto; } .rows:focus-visible { outline-offset: -2px; }
 .empty { padding: 24px; color: var(--mute); text-align: center; }
@@ -124,6 +135,7 @@
 /* Everything fits in one window, however low: only the crates and the song list scroll. A laptop at 150% has
    about 670 pixels, so here the controls are smaller and each fader stands beside its knobs. */
 .live > :not(.songs) { flex: none; }
+@media (max-width: 1100px) { .tree { width: 210px; } }
 @media (max-height: 830px) {
   .live { --platter: clamp(118px, 20vh, 150px); gap: 3px; padding: 3px 6px; }
   .top { height: 34px; } .top .knob svg { width: 28px; } .top .meter { height: 30px; }
