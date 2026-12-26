@@ -144,6 +144,27 @@ flowchart LR
 - **Mix on console** sends each deck to its own output pair and hides the mixer on screen.
 - **Nothing is written to the music drive.** Grids found while playing are kept in the app's data folder.
 
+### Crates and folders
+
+```mermaid
+flowchart LR
+    lib["library.rs<br/>songs and Serato crates"]:::input
+    own["crates.ts<br/>your crates, kept on this computer"]:::ours
+    tree["tree.ts<br/>nests names, counts songs"]:::ours
+    exp["Explorer.tsx<br/>open, find, drop"]:::ours
+    list["Songs.tsx<br/>song list"]:::output
+    lib --> tree
+    own --> tree --> exp -- chosen crate or folder --> list
+    list -- drag songs --> exp -- add, rename, remove --> own
+    classDef ours fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef input fill:#ede9fe,stroke:#7c3aed,color:#3b0764
+    classDef output fill:#dcfce7,stroke:#16a34a,color:#14532d
+```
+
+A crate or folder shows the songs of everything inside it, each once. Dragging copies a song's path into a crate made
+in Tornamesa. No file moves, and Serato's crates and smart crates take no drops. The window setting `dragDropEnabled`
+is off because on Windows it would stop dragging inside the page.
+
 ### Automix
 
 `mix.rs` plans a change from the two songs' grids and where their music starts and ends: a beat-matched blend of

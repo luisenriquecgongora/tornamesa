@@ -38,6 +38,8 @@ The **Play** screen is a DJ program with two decks. Open your music folder, doub
 
 - **Automix** plays the open crate by itself: it picks songs with a close tempo and a key that mixes, matches the
   beat, changes on a phrase, swaps the bass and never lets two voices sing at once.
+- **Crates and folders** open like in a file explorer. Drag songs or whole folders into your own crates; Serato's
+  crates are only read.
 - **Sampler**: four banks of eight pads for short sounds from your crates.
 
 It has not been tried on a real console yet. Setting new cues and recording are not there yet.

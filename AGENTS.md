@@ -71,6 +71,7 @@ with stems and console control. Same conventions as the other Oracliom repos.
 | `src-tauri/src/analyze.rs` | Finds beat and key for a whole folder while no deck plays. |
 | `src-tauri/src/brain.rs`, `src/brain.ts` | The optional AI helper through SyntheticBrain, like Yapper; checks every answer. |
 | `src/crates.ts` | Smart and fixed crates made in Tornamesa. |
+| `src/tree.ts`, `src/Explorer.tsx` | Crates and folders as a tree beside the song list. |
 | `src-tauri/src/library.rs` | Song list, crates and folders for the DJ screen. |
 | `src-tauri/live/` | The DJ engine crate: decks, sync, mixer, sampler, stems, sound cards, ASIO. |
 | `src/LiveView.tsx`, `src/live.ts` | The DJ screen and its pure logic. |
