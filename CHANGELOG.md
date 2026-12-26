@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.0](https://github.com/luisenriquecgongora/tornamesa/compare/v0.1.0...v0.2.0) (2026-12-26)
+
+
+### Features
+
+* **export:** only redo new and changed tracks ([effbb56](https://github.com/luisenriquecgongora/tornamesa/commit/effbb562f1489ba17e6d2dbd9fec350ee9bb42a0))
+* **export:** only redo new and changed tracks ([0669f31](https://github.com/luisenriquecgongora/tornamesa/commit/0669f3135851d949eaff17add72f55f1e6ebfd53))
+* **ui:** say how many tracks were kept ([97842d3](https://github.com/luisenriquecgongora/tornamesa/commit/97842d38e36d5d0098de66d7044d8373fda80e28))
+
 ## 0.1.0 (2026-12-26)
 
 
