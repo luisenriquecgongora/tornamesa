@@ -14,11 +14,12 @@
       {
         "label": "main",
         "title": "Tornamesa",
-        "width": 1440,
-        "height": 900,
+        "width": 1280,
+        "height": 660,
         "minWidth": 980,
         "minHeight": 640,
         "center": true,
+        "maximized": true,
         "visible": true
       }
     ],
