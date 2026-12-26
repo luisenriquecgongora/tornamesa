@@ -2,12 +2,19 @@
 // The window and the command line both list drives, scan a music folder and prepare a drive.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod analyze;
 mod anlz;
 mod audio;
+mod automix;
 mod beats;
+mod brain;
+mod console;
 mod drives;
 mod export;
 mod key;
+mod library;
+mod live;
+mod macros;
 mod pdb;
 mod pdb_defaults;
 mod rekordbox_xml;
@@ -231,7 +238,49 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![drives, scan, check, prepare, stop])
+        .manage(brain::Brain::default())
+        .manage(analyze::Analyze::default())
+        .manage(macros::Macros::default())
+        .manage(live::Live::default())
+        .manage(console::Console::default())
+        .invoke_handler(tauri::generate_handler![
+            drives,
+            scan,
+            check,
+            prepare,
+            stop,
+            live::live_library,
+            live::live_cards,
+            live::live_open,
+            live::live_close,
+            live::live_cover,
+            live::live_load,
+            live::live_deck,
+            live::live_mixer,
+            live::live_pad,
+            live::live_pad_load,
+            live::live_state,
+            analyze::analyze_all,
+            brain::brain_state,
+            brain::brain_open,
+            brain::brain_done,
+            brain::brain_ask,
+            macros::macro_plan,
+            macros::macro_apply,
+            macros::macro_last,
+            macros::macro_undo,
+            macros::macro_remove_empty,
+            macros::macro_copies,
+            macros::macro_set_aside,
+            automix::automix,
+            automix::automix_now,
+            console::console_ports,
+            console::console_open,
+            console::console_state,
+            console::console_learn,
+            console::console_heard,
+            console::console_forget
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Tornamesa");
 }

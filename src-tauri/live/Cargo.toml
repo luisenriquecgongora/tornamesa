@@ -1,0 +1,15 @@
+[package]
+name = "tornamesa-live"
+version = "0.0.0"
+description = "Tornamesa's DJ engine: decks, stems, mixer and sound output"
+license = "LicenseRef-PolyForm-Shield-1.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+cpal = { version = "0.18.2", features = ["realtime"] }
+rtrb = "0.3"
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "wav", "aiff", "flac", "pcm", "adpcm"] }
+realfft = "3.5"
+rten = "0.28"
+rten-tensor = "0.28"

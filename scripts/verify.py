@@ -29,7 +29,7 @@ CHECKS: list[tuple[str, str, str, list[str]]] = [
     ("frontend", "frontend tests", ".", ["{npm}", "test"]),
     # The R2 publish tests need boto3/packaging and run in release.yml.
     ("scripts", "script tests", ".", ["{py}", "-m", "unittest", "scripts/test_sync_lock_version.py"]),
-    ("rust", "cargo test", "src-tauri", ["{cargo}", "test", "-q"]),
+    ("rust", "cargo test", "src-tauri", ["{cargo}", "test", "-q", "--workspace"]),
 ]
 EDIT_LINTERS: dict[str, list[str]] = {}
 SKILL_MIRRORS: list[str] = []
