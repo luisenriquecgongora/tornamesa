@@ -16,8 +16,8 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 ### 2. Product invariants (never break these)
 - **Music files are read-only.** Tornamesa never moves, renames, converts or re-tags a music file, and
   never copies music to another drive. It reads tags (Serato, ID3) without writing them.
-- **Write only Tornamesa's own folders.** Output goes to `PIONEER/` and Tornamesa's cache folder on the
-  chosen drive. Anything else on the drive (backups, documents) is never touched.
+- **Write only Tornamesa's own folders.** Output goes to `PIONEER/` and Tornamesa's cache folder
+  (`.tornamesa/`) on the chosen drive. Anything else on the drive (backups, documents) is never touched.
 - **Never auto-delete.** Replacing an existing `PIONEER` export needs a preview and an explicit yes.
 - **No telemetry.** Track lists and analysis stay on the machine; nothing is uploaded.
 - **Licences:** no GPL/AGPL code (rbox, Essentia, libKeyFinder) and no non-commercial models (madmom).
@@ -47,16 +47,19 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 | `src/` | React + Vite + TypeScript UI (drive picker, preparation modes). |
 | `src/drives.ts` | Pure UI logic: player support labels, modes, drive order. |
 | `src/scan.ts` | Scan report types and display helpers. |
+| `src/prepare.ts` | What step 4 says before, during and after preparing a drive. |
 | `src-tauri/src/drives.rs` | Which file systems Pioneer players read; drive descriptions. |
 | `src-tauri/src/audio.rs` | Which files a player can play, from their headers. |
 | `src-tauri/src/serato.rs` | Serato library, crates and file-tag cues/grids (read-only). |
 | `src-tauri/src/rekordbox_xml.rs` | rekordbox XML export: grids, cues, playlists. |
 | `src-tauri/src/anlz.rs` | Writes ANLZ analysis files; grid and cue conversion. |
 | `src-tauri/src/waveform.rs` | Decodes audio and computes the players' waveforms. |
+| `src-tauri/src/beats.rs` | Finds beat grids from the sound (Beat This! model in `src-tauri/models/`). |
+| `src-tauri/src/key.rs` | Finds the musical key from the sound. |
 | `src-tauri/src/pdb.rs` | Writes export.pdb / exportExt.pdb (defaults in `pdb_defaults.rs`, generated). |
 | `src-tauri/src/export.rs` | "Prepare": writes the drive's `PIONEER` folder; preview by default. |
 | `src-tauri/src/tracks.rs` | The read-only scan: sources per mode, playlists, report. |
-| `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--scan`, `--version`). |
+| `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--scan`, `--prepare`, `--version`). |
 | `tools/xdj-probe/` | Standalone console test for Tornamesa Live; not part of the app build. |
 | `tests/` | Node test runner specs for the UI logic. |
 | `docs/ARCHITECTURE.md` | Colored diagrams of parts and data flow. |
@@ -76,8 +79,10 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 - `tauri::generate_context!` needs `dist/` to exist: run `npm run build` once before `cargo test`.
 - ANLZ layout changes must keep the byte-for-byte oracle passing:
   `TORNAMESA_ANLZ_ORACLE=<folder of rekordbox ANLZ files> cargo test rebuilt_sections -- --nocapture`.
+- Changes to `beats.rs` that alter grids must raise its `VERSION`, or saved results stay in use. Check them
+  against real music with `TORNAMESA_BEATS_CHECK=<folder> cargo test --release real_music -- --nocapture`.
 - Tests that write must use a throwaway folder containing `_Serato_`, so it is taken as the drive root;
-  otherwise the root is the volume (`C:\`). `export::prepare` refuses the system drive anyway.
+  otherwise the root is the volume (`C:\`). `export::prepare` refuses the system drive, so they call `prepare_unguarded`.
 - Node's type stripping keeps `import { type X }` as a runtime import: use `import type { X }` in
   modules the tests load.
 

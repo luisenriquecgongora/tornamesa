@@ -20,6 +20,9 @@ base64 = "0.23.1"
 quick-xml = "0.42.0"
 rayon = "1.12.0"
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "wav", "aiff", "flac", "pcm", "adpcm"] }
+rten = "0.28"
+realfft = "3.5"
+rten-tensor = "0.28"
 
 [profile.release]
 lto = false
@@ -28,3 +31,13 @@ opt-level = 2
 [dev-dependencies]
 binrw = "0.14"
 rekordcrate = { version = "0.3.0", default-features = false }
+
+# The beat model does heavy arithmetic: unoptimised, one song would take minutes in tests.
+[profile.dev.package]
+rten = { opt-level = 3 }
+rten-base = { opt-level = 3 }
+rten-gemm = { opt-level = 3 }
+rten-simd = { opt-level = 3 }
+rten-tensor = { opt-level = 3 }
+rten-vecmath = { opt-level = 3 }
+rustfft = { opt-level = 3 }

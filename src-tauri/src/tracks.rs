@@ -12,10 +12,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Mode {
     /// Serato first, then rekordbox, then our own analysis.
+    #[default]
     Mixed,
     /// Serato data as it is; our own analysis only where Serato has none.
     Serato,
@@ -162,6 +163,7 @@ pub struct Report {
     pub seconds: f64,
 }
 
+#[derive(Default)]
 pub struct Options {
     pub folder: PathBuf,
     pub mode: Mode,
@@ -241,10 +243,7 @@ pub fn scan(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<
     let use_rekordbox = opts.mode == Mode::Mixed;
     let library = if use_serato { serato::read_library(&root) } else { serato::Library::default() };
     let rb: RbLibrary = match (&opts.rekordbox_xml, use_rekordbox) {
-        (Some(p), true) => {
-            let xml = std::fs::read_to_string(p).map_err(|e| format!("could not read {}: {e}", p.display()))?;
-            rekordbox_xml::parse(&xml)
-        }
+        (Some(p), true) => rekordbox_xml::read(p)?,
         _ => RbLibrary::default(),
     };
     let rb_index = rb.by_name_and_size();
@@ -258,7 +257,7 @@ pub fn scan(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<
             let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
             let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
             let play = audio::check(path);
-            let tags = if use_serato { serato::read_file_tags(path) } else { serato::FileTags::default() };
+            let tags = serato::read_file_tags(path).for_mode(use_serato);
             let db = library.tracks.get(&key);
             let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
             let rb_i = if use_rekordbox { rb_index.get(&(name, size)).copied() } else { None };
@@ -275,8 +274,7 @@ pub fn scan(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<
                 Some(Source::Rekordbox) => rbt.map_or(0, |t| t.marks.iter().filter(|m| m.kind == 0).count()),
                 _ => 0,
             };
-            let has_key = opts.mode != Mode::Auto
-                && (tags.key.is_some() || db.is_some_and(|d| d.key.is_some()) || rbt.is_some_and(|t| t.key.is_some()));
+            let has_key = tags.key.is_some() || db.is_some_and(|d| d.key.is_some()) || rbt.is_some_and(|t| t.key.is_some());
             let n = done.fetch_add(1, Ordering::Relaxed) + 1;
             if n % 200 == 0 || n == total {
                 progress(n, total);

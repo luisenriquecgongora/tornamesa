@@ -133,9 +133,11 @@ Waveforms only affect what the screen shows, never playback, cues or sync.
 | rbox | Reads and writes OneLibrary | GPL-3.0 | **Not usable** (copyleft) |
 | serato-tags (Holzhaus) | Serato tag layouts (Markers2, BeatGrid, Autotags) | MIT | Format reference |
 | id3, walkdir, quick-xml, base64, rayon (Rust crates) | ID3 tags, folder walk, XML, base64, parallel scan | MIT / MIT-Apache / Unlicense-MIT | Used in phase 2 |
-| Beat This! (CPJKU, 2024) | State-of-the-art beat and downbeat tracking; ONNX/C++ ports | MIT (code and weights) | Beat grid for tracks with no DJ data |
+| Beat This! (CPJKU, 2024) | State-of-the-art beat and downbeat tracking; ONNX/C++ ports | MIT (code and weights) | Ships in the app: `small0` weights exported to ONNX (opset 17, input 1x1500x128), in `src-tauri/models/beat-this` with its licence |
+| rten, rten-tensor (Rust) | Runs ONNX models on the CPU, no native library | MIT / Apache-2.0 | Runs Beat This! |
+| realfft (Rust) | Fast Fourier transform | MIT | Spectrogram for beat analysis |
 | madmom | Beat tracking (DBN) | Code BSD; models non-commercial; DBN patented | **Not usable** |
-| Essentia, libKeyFinder | Key detection | AGPL-3.0 / GPL-3.0 | **Not usable**; key detection needs a permissive method |
+| Essentia, libKeyFinder | Key detection | AGPL-3.0 / GPL-3.0 | **Not usable**; `key.rs` is our own simple method instead |
 
 ## Why OneLibrary waits
 

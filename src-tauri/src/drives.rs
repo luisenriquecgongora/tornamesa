@@ -42,6 +42,21 @@ pub struct Drive {
     pub has_pioneer: bool,
 }
 
+/// A warning when players cannot read the drive a folder is on. `None` when they can, or when the
+/// drive is not in the list.
+pub fn unreadable_warning(folder: &str, drives: &[Drive]) -> Option<String> {
+    let norm = |s: &str| s.replace('\\', "/").trim_end_matches('/').to_lowercase() + "/";
+    let folder = norm(folder);
+    // The longest match: on a Mac every path is also under "/".
+    let d = drives.iter().filter(|d| folder.starts_with(&norm(&d.mount))).max_by_key(|d| d.mount.len())?;
+    (d.support == PlayerSupport::None).then(|| {
+        format!(
+            "warning: {} is formatted as {}, which Pioneer players cannot read. Use a FAT32 or exFAT drive (formatting erases it).",
+            d.mount, d.file_system
+        )
+    })
+}
+
 /// One line per drive for the CLI.
 pub fn describe(d: &Drive) -> String {
     let gb = |b: u64| b as f64 / 1e9;
@@ -74,6 +89,27 @@ mod tests {
         assert_eq!(player_support("hfs"), PlayerSupport::Most);
         assert_eq!(player_support("NTFS"), PlayerSupport::None);
         assert_eq!(player_support(""), PlayerSupport::None);
+    }
+
+    #[test]
+    fn a_drive_players_cannot_read_gets_a_warning() {
+        let drive = |mount: &str, fs: &str| Drive {
+            mount: mount.into(),
+            name: String::new(),
+            file_system: fs.into(),
+            total: 0,
+            free: 0,
+            removable: false,
+            support: player_support(fs),
+            has_pioneer: false,
+        };
+        let win = [drive("C:\\", "NTFS"), drive("F:\\", "exFAT"), drive("G:\\", "NTFS")];
+        assert!(unreadable_warning("g:\\Music", &win).unwrap().contains("NTFS"));
+        assert_eq!(unreadable_warning("F:\\Music", &win), None);
+        assert_eq!(unreadable_warning("Z:\\Music", &win), None);
+        let mac = [drive("/", "apfs"), drive("/Volumes/USB", "exfat")];
+        assert_eq!(unreadable_warning("/Volumes/USB/Music", &mac), None);
+        assert!(unreadable_warning("/Volumes/USB2/Music", &mac).is_some());
     }
 
     #[test]

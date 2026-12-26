@@ -286,6 +286,20 @@ pub fn beats_from_serato(grid: &[GridMarker], duration_ms: u32) -> Vec<Beat> {
     out
 }
 
+/// Beats from a grid Tornamesa found itself, from the start of the track to its end.
+pub fn beats_from_analysis(grid: &crate::beats::Grid, duration_ms: u32) -> Vec<Beat> {
+    if grid.bpm <= 0.0 {
+        return Vec::new();
+    }
+    let step = 60.0 / grid.bpm;
+    let before = (grid.first_bar_s / step).floor() as i64;
+    (-before..)
+        .map(|i| (i, ((grid.first_bar_s + i as f64 * step) * 1000.0).round().max(0.0) as u32))
+        .take_while(|(_, ms)| *ms < duration_ms)
+        .map(|(i, time_ms)| Beat { number: i.rem_euclid(4) as u8 + 1, bpm: grid.bpm, time_ms })
+        .collect()
+}
+
 /// Beats from rekordbox TEMPO entries (each: start, tempo, beat number at the start).
 pub fn beats_from_rekordbox(tempos: &[Tempo], duration_ms: u32) -> Vec<Beat> {
     let mut out = Vec::new();
@@ -338,7 +352,7 @@ pub fn cues_from_rekordbox(marks: &[Mark]) -> Vec<CuePoint> {
             hot_cue: if m.num >= 0 { m.num as u8 + 1 } else { 0 },
             time_ms: (m.start_s * 1000.0).round() as u32,
             loop_end_ms: if m.kind == 4 { m.end_s.map(|e| (e * 1000.0).round() as u32) } else { None },
-            rgb: None,
+            rgb: m.rgb,
             comment: m.name.clone(),
         })
         .collect();
@@ -468,6 +482,14 @@ mod tests {
         );
         assert_eq!(c[0].hot_cue, 2);
         assert_eq!(c[1], CuePoint { hot_cue: 0, time_ms: 100, loop_end_ms: Some(200), rgb: None, comment: String::new() });
+    }
+
+    #[test]
+    fn rekordbox_hot_cues_keep_their_colour() {
+        let mark = Mark { name: "Drop".into(), kind: 0, start_s: 1.5, end_s: None, num: 0, rgb: Some([40, 226, 20]) };
+        let c = cues_from_rekordbox(&[mark]);
+        assert_eq!((c[0].hot_cue, c[0].time_ms, c[0].rgb), (1, 1500, Some([40, 226, 20])));
+        assert_eq!(palette_color(c[0].rgb.unwrap()).1, [40, 226, 20], "a rekordbox palette colour stays exact");
     }
 
     #[test]

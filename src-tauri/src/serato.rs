@@ -257,8 +257,22 @@ pub fn parse_autotags_bpm(geob: &[u8]) -> Option<f64> {
 pub struct FileTags {
     pub markers: Markers,
     pub grid: Vec<GridMarker>,
+    /// Serato's BPM, or the plain tag's when Serato has none.
     pub bpm: Option<f64>,
+    /// BPM and key from the plain TBPM and TKEY tags, which shops and many programs write.
+    pub plain_bpm: Option<f64>,
     pub key: Option<String>,
+}
+
+impl FileTags {
+    /// Without Serato (Automatic mode) only the plain tags count.
+    pub fn for_mode(self, use_serato: bool) -> Self {
+        if use_serato {
+            self
+        } else {
+            FileTags { bpm: self.plain_bpm, plain_bpm: self.plain_bpm, key: self.key, ..Default::default() }
+        }
+    }
 }
 
 /// Reads Serato GEOB frames (and plain BPM/key frames) from an ID3 tag. MP3 keeps the tag at
@@ -281,9 +295,8 @@ pub fn read_file_tags(path: &Path) -> FileTags {
         }
     }
     use id3::TagLike;
-    if t.bpm.is_none() {
-        t.bpm = tag.get("TBPM").and_then(|f| f.content().text()).and_then(|s| s.trim().parse().ok()).filter(|b: &f64| *b > 0.0);
-    }
+    t.plain_bpm = tag.get("TBPM").and_then(|f| f.content().text()).and_then(|s| s.trim().parse().ok()).filter(|b: &f64| *b > 0.0);
+    t.bpm = t.bpm.or(t.plain_bpm);
     t.key = tag.get("TKEY").and_then(|f| f.content().text()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     t
 }

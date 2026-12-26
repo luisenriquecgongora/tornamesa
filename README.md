@@ -22,18 +22,20 @@ Early. Tornamesa lists your drives, and scans a music folder (read-only) to show
 - which files the XDJ-XZ cannot play (for example 32-bit float WAV);
 - the playlists that will be on the drive (Serato crates, rekordbox playlists, folders).
 
-It can also **prepare** the drive from the command line: it writes the `PIONEER` folder players read
+It can also **prepare** the drive, in the app (step 4) or from the command line: it writes the `PIONEER` folder players read
 (track database, playlists, beat grids, cues and waveforms). Tracks with no Serato or rekordbox grid
-play, but have no beat grid until Tornamesa's own beat analysis lands; see
-[the plan](docs/RESEARCH.md#phased-plan).
+play without one, unless you tick "Find the beats" (`--beats` on the command line): Tornamesa then listens to them and finds the beats itself.
+What comes next: [the plan](docs/RESEARCH.md#phased-plan).
 
 ## Three ways to prepare a drive
 
 - **Mixed** (default): uses your Serato cues and crates, then your rekordbox analysis, and analyses
   whatever neither has.
 - **From Serato:** turns your Serato crates, beat grids and cue points into Pioneer files as they are.
-- **Automatic:** for plain downloaded files with no DJ software data. Tornamesa analyses every track
-  and makes one playlist per folder.
+- **Automatic:** for plain downloaded files with no DJ software data. Makes one playlist per
+  folder and uses the BPM and key already in the files' ordinary tags. Add `--beats` for beat grids.
+
+In every mode, a track with no key in its tags gets one from its sound when the key is clear.
 
 ## Which players
 
@@ -59,8 +61,17 @@ tornamesa --prepare F:\Music                 preview: what would be written (wri
 tornamesa --prepare F:\Music --limit 50      preview the first 50 tracks only
 tornamesa --prepare F:\Music --write         write F:\PIONEER (never touches music files)
 tornamesa --prepare F:\Music --write --replace   replace an existing export
+tornamesa --prepare F:\Music --write --beats     also find the beats of tracks with no grid (slow)
 tornamesa --version
 ```
+
+`--write` needs a USB stick or external drive: players cannot read the computer's own drive, so
+Tornamesa refuses to write there. `--limit` cannot replace an existing export, because the drive would
+keep only those few tracks.
+
+`--beats` takes from ten seconds to over a minute per track, so a big library takes many hours. You can stop it
+at any time: finished tracks are remembered in `.tornamesa/` on the drive. A track without one steady
+beat (live drums, or an edit where the beat jumps) gets no grid, because a wrong one is worse than none.
 
 ## Develop
 

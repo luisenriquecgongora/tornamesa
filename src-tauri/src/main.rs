@@ -1,11 +1,13 @@
 // Tornamesa: get a music drive ready for Pioneer DJ players with no laptop.
-// Read-only so far: it lists drives, and scans a music folder for what the player files will need.
+// The window and the command line both list drives, scan a music folder and prepare a drive.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod anlz;
 mod audio;
+mod beats;
 mod drives;
 mod export;
+mod key;
 mod pdb;
 mod pdb_defaults;
 mod rekordbox_xml;
@@ -15,6 +17,8 @@ mod waveform;
 
 use drives::{player_support, Drive};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use sysinfo::Disks;
 use tauri::Emitter;
 
@@ -69,6 +73,75 @@ async fn scan(app: tauri::AppHandle, folder: String, mode: String, rekordbox_xml
     .map_err(|e| e.to_string())?
 }
 
+/// The stop switch of the run in progress, if there is one: one at a time.
+#[derive(Default)]
+struct Running(Mutex<Option<Arc<AtomicBool>>>);
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DriveCheck {
+    #[serde(flatten)]
+    check: export::Check,
+    /// Players cannot read this drive's format.
+    warning: Option<String>,
+}
+
+#[tauri::command]
+fn check(folder: String) -> Result<DriveCheck, String> {
+    Ok(DriveCheck {
+        check: export::check(Path::new(&folder))?,
+        warning: list_drives().ok().and_then(|d| drives::unreadable_warning(&folder, &d)),
+    })
+}
+
+/// Writes the drive's `PIONEER` folder; progress arrives as "prepare-progress" events.
+#[tauri::command]
+async fn prepare(
+    app: tauri::AppHandle,
+    running: tauri::State<'_, Running>,
+    folder: String,
+    mode: String,
+    rekordbox_xml: Option<String>,
+    beats: bool,
+    replace: bool,
+) -> Result<export::Report, String> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let opts = export::Options {
+        scan: tracks::Options {
+            folder: folder.into(),
+            mode: mode.parse()?,
+            rekordbox_xml: rekordbox_xml.filter(|s| !s.trim().is_empty()).map(Into::into),
+        },
+        write: true,
+        replace,
+        limit: None,
+        beats,
+        stop: stop.clone(),
+    };
+    {
+        let mut now = running.0.lock().map_err(|e| e.to_string())?;
+        if now.is_some() {
+            return Err("already preparing a drive".into());
+        }
+        *now = Some(stop);
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        export::prepare(&opts, &|done, total| {
+            let _ = app.emit("prepare-progress", ScanProgress { done, total });
+        })
+    })
+    .await;
+    *running.0.lock().map_err(|e| e.to_string())? = None;
+    result.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn stop(running: tauri::State<'_, Running>) {
+    if let Ok(Some(s)) = running.0.lock().as_deref() {
+        s.store(true, Ordering::Relaxed);
+    }
+}
+
 /// Value after a flag: `--mode auto`.
 fn flag_value(args: &[String], flag: &str) -> Option<String> {
     args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned()
@@ -97,7 +170,7 @@ fn cli_scan(args: &[String]) -> Result<(), String> {
 
 fn cli_prepare(args: &[String]) -> Result<(), String> {
     let folder = flag_value(args, "--prepare").ok_or(
-        "usage: tornamesa --prepare <folder> [--mode mixed|serato|auto] [--rekordbox-xml <file>] [--limit N] [--write [--replace]] [--json]",
+        "usage: tornamesa --prepare <folder> [--mode mixed|serato|auto] [--rekordbox-xml <file>] [--limit N] [--beats] [--write [--replace]] [--json]",
     )?;
     let has = |f: &str| args.iter().any(|a| a == f);
     let opts = export::Options {
@@ -108,8 +181,14 @@ fn cli_prepare(args: &[String]) -> Result<(), String> {
         },
         write: has("--write"),
         replace: has("--replace"),
+        beats: has("--beats"),
         limit: flag_value(args, "--limit").map(|n| n.parse().map_err(|_| format!("--limit needs a number, got {n}"))).transpose()?,
+        ..Default::default()
     };
+    let folder = std::path::absolute(&opts.scan.folder).unwrap_or_else(|_| opts.scan.folder.clone());
+    if let Some(w) = list_drives().ok().and_then(|d| drives::unreadable_warning(&folder.to_string_lossy(), &d)) {
+        eprintln!("{w}");
+    }
     let report = export::prepare(&opts, &|done, total| eprint!("\r{done}/{total} tracks"))?;
     eprintln!();
     if has("--json") {
@@ -151,7 +230,8 @@ fn main() {
         return;
     }
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![drives, scan])
+        .manage(Running::default())
+        .invoke_handler(tauri::generate_handler![drives, scan, check, prepare, stop])
         .run(tauri::generate_context!())
         .expect("error while running Tornamesa");
 }

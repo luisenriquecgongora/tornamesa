@@ -154,7 +154,14 @@ impl Meter {
 }
 
 /// Decodes a file and measures it. Undecodable packets are skipped, like players do.
+#[cfg(test)]
 pub fn analyse(path: &Path) -> Result<Analysis, String> {
+    analyse_with_sound(path, false).map(|(a, _)| a)
+}
+
+/// Decodes a file and measures it; `keep_sound` also returns the sound beat analysis listens to
+/// (mono, at [`crate::beats::RATE`]).
+pub fn analyse_with_sound(path: &Path, keep_sound: bool) -> Result<(Analysis, Vec<f32>), String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
@@ -173,6 +180,7 @@ pub fn analyse(path: &Path) -> Result<Analysis, String> {
         .make(&track.codec_params, &DecoderOptions::default())
         .map_err(|e| format!("unsupported codec: {e}"))?;
     let mut meter = Meter::new(rate);
+    let mut sound = keep_sound.then(|| crate::beats::Resampler::new(rate));
     let mut buf: Option<SampleBuffer<f32>> = None;
     loop {
         let packet = match format.next_packet() {
@@ -197,10 +205,14 @@ pub fn analyse(path: &Path) -> Result<Analysis, String> {
         }
         b.copy_interleaved_ref(decoded);
         for frame in b.samples().chunks(channels) {
-            meter.push(frame.iter().sum::<f32>() / channels as f32);
+            let x = frame.iter().sum::<f32>() / channels as f32;
+            meter.push(x);
+            if let Some(s) = &mut sound {
+                s.push(x);
+            }
         }
     }
-    Ok(Analysis { bits, ..meter.finish() })
+    Ok((Analysis { bits, ..meter.finish() }, sound.map(|s| s.finish()).unwrap_or_default()))
 }
 
 /// Scaling from measurements to the players' integer ranges: value = gain * x^power, clamped.
