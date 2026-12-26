@@ -25,6 +25,26 @@ export function lists(own: OwnCrate[], songs: Song[], now: number): SongList[] {
   }));
 }
 
+const within = (name: string, crate: string) => name === crate || name.startsWith(`${crate} / `);
+
+/** Adds songs to a chosen crate, and makes it when it is not there. A rule decides about smart ones. */
+export function addTo(own: OwnCrate[], name: string, paths: string[]): OwnCrate[] {
+  if (!own.some((c) => c.name === name)) return [...own, { name, paths: [...new Set(paths)] }];
+  return own.map((c) => (c.name === name && !c.rule ? { ...c, paths: [...new Set([...(c.paths ?? []), ...paths])] } : c));
+}
+
+/** Takes songs out of a crate and the ones inside it. The files stay. */
+export const dropFrom = (own: OwnCrate[], name: string, paths: string[]): OwnCrate[] =>
+  own.map((c) => (within(c.name, name) && !c.rule ? { ...c, paths: (c.paths ?? []).filter((p) => !paths.includes(p)) } : c));
+
+export const removeCrate = (own: OwnCrate[], name: string): OwnCrate[] => own.filter((c) => !within(c.name, name));
+
+/** Renames a crate and moves the ones inside it along. Does nothing when a name is taken. */
+export function renameCrate(own: OwnCrate[], from: string, to: string): OwnCrate[] {
+  const next = own.map((c) => (within(c.name, from) ? { ...c, name: to + c.name.slice(from.length) } : c));
+  return new Set(next.map((c) => c.name)).size === own.length ? next : own;
+}
+
 /** Says a rule in words, for the list of crates. */
 export function say(r: Rule): string {
   const bpm = r.bpmMin || r.bpmMax ? `${r.bpmMin ?? "any"}–${r.bpmMax ?? "any"} BPM` : "";

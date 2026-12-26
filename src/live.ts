@@ -4,7 +4,8 @@ import type { PlaylistKind } from "./scan";
 export interface Card { id: string; name: string }
 export interface Song { path: string; title: string; artist: string; bpm: number | null; key: string | null; length: number | null; genre?: string; year?: number | null; added?: number | null }
 export interface SongList { name: string; kind: PlaylistKind; songs: number[] }
-export interface Library { songs: Song[]; lists: SongList[] }
+/** `root` is the folder it was read from. */
+export interface Library { songs: Song[]; lists: SongList[]; root?: string }
 export interface HotCue { index: number; seconds: number; color: [number, number, number]; name: string }
 /** [seconds, beats per minute] */
 export type Mark = [number, number];
