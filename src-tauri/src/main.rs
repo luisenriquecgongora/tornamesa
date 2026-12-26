@@ -17,6 +17,7 @@ mod live;
 mod macros;
 mod pdb;
 mod pdb_defaults;
+mod prepared;
 mod rekordbox_xml;
 mod serato;
 mod tracks;

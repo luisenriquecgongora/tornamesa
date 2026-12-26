@@ -62,6 +62,7 @@ with stems and console control. Same conventions as the other Oracliom repos.
 | `src-tauri/src/key.rs` | Finds the musical key from the sound. |
 | `src-tauri/src/pdb.rs` | Writes export.pdb / exportExt.pdb (defaults in `pdb_defaults.rs`, generated). |
 | `src-tauri/src/export.rs` | "Prepare": writes the drive's `PIONEER` folder; preview by default. |
+| `src-tauri/src/prepared.rs` | What was written per track, so the next Prepare skips unchanged ones. |
 | `src-tauri/src/tracks.rs` | The read-only scan: sources per mode, playlists, report. |
 | `src-tauri/src/live.rs` | DJ screen commands; the session that remembers where every control stands. |
 | `src-tauri/src/console.rs` | DJ consoles over MIDI: learned controls, actions, lights. |
@@ -97,6 +98,8 @@ with stems and console control. Same conventions as the other Oracliom repos.
 - `src/live.ts` and `console.rs` list the same console functions; a test compares them.
 - ANLZ layout changes must keep the byte-for-byte oracle passing:
   `TORNAMESA_ANLZ_ORACLE=<folder of rekordbox ANLZ files> cargo test rebuilt_sections -- --nocapture`.
+- Changes to `anlz.rs` or `waveform.rs` that alter the written files must raise `VERSION` in `prepared.rs`, or
+  unchanged tracks keep their old files.
 - Changes to `beats.rs` that alter grids must raise its `VERSION`, or saved results stay in use. Check them
   against real music with `TORNAMESA_BEATS_CHECK=<folder> cargo test --release real_music -- --nocapture`.
 - Tests that write must use a throwaway folder containing `_Serato_`, so it is taken as the drive root;

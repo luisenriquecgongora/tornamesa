@@ -3,7 +3,7 @@ import type { Report as ScanReport } from "./scan";
 
 export interface DriveCheck { pioneerDir: string; existing: boolean; refused: string | null; warning: string | null }
 export interface PrepareReport {
-  pioneerDir: string; replacedExport: boolean; tracks: number; skippedUnplayable: number;
+  pioneerDir: string; replacedExport: boolean; tracks: number; unchanged: number; skippedUnplayable: number;
   withGrid: number; withoutGrid: number; beatsFound: number; beatsUnclear: number; keysFound: number;
   withCues: number; cuePoints: number; playlists: number; failures: { path: string; note: string }[]; seconds: number;
 }
@@ -33,6 +33,7 @@ export function plan(scan: ScanReport, check: DriveCheck, beats: boolean): strin
     `Write ${plural(scan.tracks - scan.unplayable, "track")} to ${check.pioneerDir}.`,
     `Carry over up to ${plural(scan.cuePoints, "cue point")}.`,
   ];
+  if (check.existing) lines.push("Tracks that Tornamesa already wrote and that did not change are kept, so only new and changed ones take time.");
   if (scan.unplayable > 0) lines.push(`Leave out ${plural(scan.unplayable, "track")} the XDJ-XZ can't play.`);
   if (missing > 0) {
     lines.push(beats
@@ -56,6 +57,7 @@ export function outcome(r: PrepareReport): string[] {
     `${plural(r.withGrid, "track")} with a beat grid, ${r.withoutGrid.toLocaleString("en-US")} without.`,
     `${plural(r.cuePoints, "cue point")} on ${plural(r.withCues, "track")}.`,
   ];
+  if (r.unchanged > 0) lines.push(`Already on the drive and not changed: ${plural(r.unchanged, "track")}.`);
   if (r.beatsFound + r.beatsUnclear > 0) {
     lines.push(`Beats found by listening: ${r.beatsFound.toLocaleString("en-US")}. No steady beat: ${r.beatsUnclear.toLocaleString("en-US")}.`);
   }

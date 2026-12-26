@@ -72,6 +72,23 @@ flowchart LR
   app, `PreparePanel.tsx` does the same after a scan: `check` says whether an export is already there or the
   drive is refused, the user says yes, `prepare` writes and sends progress events, and `stop` ends the run.
   The track database is written last, so a stopped run leaves the old one in place.
+- `prepared.rs` remembers what was written per track in `.tornamesa/prepared.jsonl`. The next run leaves a track
+  alone when its music file, grid, cues and both analysis files are the same as then, which skips the decoding.
+  The track database is always written whole, from the same data a full run would have.
+
+```mermaid
+flowchart LR
+    song["Playable track"]:::input --> known{"Same file, grid, cues<br/>and analysis files?"}:::gate
+    memory[".tornamesa/<br/>prepared.jsonl"]:::output --> known
+    known -- yes --> row["Row for the track list"]:::ours
+    known -- no --> decode["Decode, waveforms,<br/>key and beats"]:::ours --> files["Analysis files"]:::output
+    files --> memory
+    decode --> row --> db["export.pdb<br/>written last"]:::output
+    classDef ours fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef input fill:#ede9fe,stroke:#7c3aed,color:#3b0764
+    classDef gate fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef output fill:#dcfce7,stroke:#16a34a,color:#14532d
+```
 
 - `beats.rs` finds the grid of a track that no DJ program has one for, when `--beats` is given. The
   Beat This! model scores 50 frames a second; `fit` looks for the one steady tempo behind the beats and
