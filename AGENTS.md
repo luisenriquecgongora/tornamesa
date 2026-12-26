@@ -104,6 +104,8 @@ with stems and console control. Same conventions as the other Oracliom repos.
   against real music with `TORNAMESA_BEATS_CHECK=<folder> cargo test --release real_music -- --nocapture`.
 - Tests that write must use a throwaway folder containing `_Serato_`, so it is taken as the drive root;
   otherwise the root is the volume (`C:\`). `export::prepare` refuses the system drive, so they call `prepare_unguarded`.
+- The Play screen must fit in 980x640 with no page scroll: only the crates and the song list scroll. A 1080-line
+  screen at 150% leaves about 670 pixels, so check `live.css` changes at that height.
 - Node's type stripping keeps `import { type X }` as a runtime import: use `import type { X }` in
   modules the tests load.
 
