@@ -1,6 +1,6 @@
 [package]
 name = "tornamesa"
-version = "0.2.0"
+version = "0.3.0"
 description = "Tornamesa - get a music drive ready for Pioneer DJ players with no laptop"
 authors = ["Luis Enrique"]
 license = "LicenseRef-PolyForm-Shield-1.0.0"

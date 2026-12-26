@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/luisenriquecgongora/tornamesa/compare/v0.2.0...v0.3.0) (2026-12-26)
+
+
+### Features
+
+* **ui:** arrange crates and folders as a tree ([f47a3c3](https://github.com/luisenriquecgongora/tornamesa/commit/f47a3c3ce26e96fc92fe8e277772a4a4f1e03830))
+* **ui:** browse crates like a file explorer ([0cfd2f8](https://github.com/luisenriquecgongora/tornamesa/commit/0cfd2f83d9b2e3d8e348cbbf3fe82bb3d274b466))
+* **ui:** browse crates like folders in one window ([806e790](https://github.com/luisenriquecgongora/tornamesa/commit/806e7901b10961bf061acff67824c203d29e648d))
+
+
+### Bug Fixes
+
+* **tauri:** open the window maximized ([04c63cd](https://github.com/luisenriquecgongora/tornamesa/commit/04c63cd8520ec278063609335ac840e2e7df577e))
+* **ui:** fit the DJ screen without scrolling ([fe2c18b](https://github.com/luisenriquecgongora/tornamesa/commit/fe2c18b4be4362860bdf8d90de187c9972906cf9))
+
 ## [0.2.0](https://github.com/luisenriquecgongora/tornamesa/compare/v0.1.0...v0.2.0) (2026-12-26)
 
 
