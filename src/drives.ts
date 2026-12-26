@@ -11,9 +11,9 @@ export const SUPPORT: Record<PlayerSupport, { label: string; detail: string; ton
 
 export type Mode = "mixed" | "serato" | "auto";
 export const MODES: { id: Mode; title: string; detail: string }[] = [
-  { id: "mixed", title: "Mixed", detail: "Serato cues and crates first, then rekordbox's analysis, then Tornamesa analyses the rest." },
+  { id: "mixed", title: "Mixed", detail: "Serato cues and crates first, then rekordbox's analysis. Tornamesa can find the beats of the rest." },
   { id: "serato", title: "From Serato", detail: "Turn your Serato crates, beat grids and cue points into Pioneer files as they are." },
-  { id: "auto", title: "Automatic", detail: "Plain downloaded files with no DJ software data: Tornamesa analyses every track and makes a playlist per folder." },
+  { id: "auto", title: "Automatic", detail: "Plain downloaded files with no DJ software data: a playlist per folder, and Tornamesa can find the beats." },
 ];
 
 /** Drives a player can read come first, the biggest first; system drives that players cannot read go last. */

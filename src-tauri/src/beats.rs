@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// The sample rate the model listens at.
@@ -275,10 +276,13 @@ fn parts(frames: usize) -> Vec<usize> {
 
 /// Listens to some [`parts`] and fills in their scores. Where parts overlap the first one counts,
 /// as in the original code.
-fn listen(spec: &[[f32; MELS]], starts: &[usize], heard: &mut Heard) -> Result<(), String> {
+fn listen(spec: &[[f32; MELS]], starts: &[usize], heard: &mut Heard, stop: &AtomicBool) -> Result<(), String> {
     let model = model()?;
     let keep = CHUNK - 2 * BORDER;
     for &start in starts {
+        if stop.load(Ordering::Relaxed) {
+            return Err("stopped".into());
+        }
         let mut input = NdTensor::<f32, 3>::zeros([1, CHUNK, MELS]);
         for i in 0..CHUNK {
             let Some(row) = (start + i).checked_sub(BORDER).and_then(|at| spec.get(at)) else { continue };
@@ -440,7 +444,8 @@ fn attack_shift(x: &[f32], period: f64, phase: f64) -> Option<f64> {
 }
 
 /// The beat grid of a track, from mono sound at [`RATE`]. `Ok(None)` when it has no steady beat.
-pub fn find(x: &[f32]) -> Result<Option<Grid>, String> {
+/// Setting `stop` ends it with an error within a few seconds.
+pub fn find(x: &[f32], stop: &AtomicBool) -> Result<Option<Grid>, String> {
     let spec = spectrogram(x);
     if spec.is_empty() {
         return Ok(None);
@@ -450,11 +455,11 @@ pub fn find(x: &[f32]) -> Result<Option<Grid>, String> {
     let all = parts(spec.len());
     let few: Vec<usize> = if all.len() > 4 { [1, all.len() / 2, all.len() - 2].map(|i| all[i]).into() } else { all.clone() };
     let mut heard = Heard { beat: vec![UNHEARD; spec.len()], bar: vec![UNHEARD; spec.len()] };
-    listen(&spec, &few, &mut heard)?;
+    listen(&spec, &few, &mut heard, stop)?;
     let mut found = fit(&peaks(&heard.beat));
     if few.len() < all.len() && found.is_none_or(|f| f.2 < CLEAR) {
         let rest: Vec<usize> = all.into_iter().filter(|s| !few.contains(s)).collect();
-        listen(&spec, &rest, &mut heard)?;
+        listen(&spec, &rest, &mut heard, stop)?;
         found = fit(&peaks(&heard.beat));
     }
     let Some((mut period, mut phase, on_grid)) = found else { return Ok(None) };
@@ -489,6 +494,8 @@ pub fn find(x: &[f32]) -> Result<Option<Grid>, String> {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+
+    static GO: AtomicBool = AtomicBool::new(false);
 
     /// Kick on every beat, snare on 2 and 4, hats between; returns the sound at `rate`.
     pub fn song(rate: u32, seconds: f64, bpm: f64, first: f64) -> Vec<f32> {
@@ -542,7 +549,7 @@ pub mod tests {
     #[test]
     fn finds_tempo_and_places_beats_on_the_attack() {
         for (rate, seconds, bpm, first) in [(44_100, 40.0, 128.0, 0.4173), (48_000, 25.0, 100.0, 0.31)] {
-            let g = find(&resample(&song(rate, seconds, bpm, first), rate)).unwrap().expect("a grid");
+            let g = find(&resample(&song(rate, seconds, bpm, first), rate), &GO).unwrap().expect("a grid");
             let off = off_grid(g.first_bar_s, 60.0 / bpm, first) * 1000.0;
             eprintln!("{bpm}: {g:?}, {off:+.1} ms from the true beat");
             assert!((g.bpm - bpm).abs() < 0.03, "{g:?}");
@@ -552,11 +559,16 @@ pub mod tests {
 
     #[test]
     fn refuses_music_without_a_steady_beat() {
-        assert_eq!(find(&vec![0.0; RATE as usize * 40]).unwrap(), None);
-        assert_eq!(find(&[]).unwrap(), None);
+        assert_eq!(find(&vec![0.0; RATE as usize * 40], &GO).unwrap(), None);
+        assert_eq!(find(&[], &GO).unwrap(), None);
         // Beats at uneven distances fit no single tempo.
         let uneven: Vec<f64> = (0..200).map(|i| i as f64 * 0.5 + 0.2 * (i as f64 * 1.7).sin()).collect();
         assert!(fit(&uneven).is_none_or(|f| f.2 < MIN_ON_GRID), "{:?}", fit(&uneven));
+    }
+
+    #[test]
+    fn stops_when_asked() {
+        assert!(find(&vec![0.0; RATE as usize * 40], &AtomicBool::new(true)).is_err());
     }
 
     #[test]
@@ -608,7 +620,7 @@ pub mod tests {
         assert_eq!((flat.len(), spec.len()), (theirs.len(), beat.len()));
         let started = std::time::Instant::now();
         let mut heard = Heard { beat: vec![UNHEARD; spec.len()], bar: vec![UNHEARD; spec.len()] };
-        listen(&spec, &parts(spec.len()), &mut heard).unwrap();
+        listen(&spec, &parts(spec.len()), &mut heard, &GO).unwrap();
         let ours = heard.beat;
         eprintln!("spectrogram apart {}, beats apart {}, {:.1} s", apart(&flat, &theirs), apart(&ours, &beat), started.elapsed().as_secs_f64());
         assert!(apart(&flat, &theirs) < 0.01 && apart(&ours, &beat) < 0.1);
@@ -631,7 +643,7 @@ pub mod tests {
             let decoded = started.elapsed().as_secs_f64();
             let tags = crate::serato::read_file_tags(p);
             let serato = crate::anlz::beats_from_serato(&tags.grid, a.duration_ms);
-            let found = find(&sound).unwrap().map(|g| g.like_tag(tags.bpm));
+            let found = find(&sound, &GO).unwrap().map(|g| g.like_tag(tags.bpm));
             let took = started.elapsed().as_secs_f64();
             let name: String = p.file_name().unwrap().to_string_lossy().chars().take(28).collect();
             let Some(g) = found else {

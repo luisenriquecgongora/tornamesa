@@ -18,9 +18,9 @@ files a Pioneer player needs to play that drive with no laptop. Music files are 
 
 ```mermaid
 flowchart LR
-    user["You: drive, mode,<br/>music folder"]:::input --> ui["React UI<br/>App.tsx · ScanResults.tsx"]:::ours
+    user["You: drive, mode,<br/>music folder"]:::input --> ui["React UI<br/>App.tsx · ScanResults.tsx<br/>PreparePanel.tsx"]:::ours
     cli["CLI<br/>--drives · --scan · --prepare"]:::input --> main
-    ui -- "invoke('scan')<br/>progress events" --> main["Tauri backend<br/>main.rs"]:::ours
+    ui -- "scan · check · prepare · stop<br/>progress events" --> main["Tauri backend<br/>main.rs"]:::ours
     main --> scan["tracks.rs<br/>walk folder, choose sources by mode"]:::ours
     music["Music files<br/>read only"]:::input --> audio["audio.rs<br/>can the XDJ-XZ play it?"]:::gate
     music --> tags["serato.rs<br/>Markers2 · BeatGrid · Autotags"]:::ours
@@ -68,8 +68,10 @@ flowchart LR
   folder per source (Serato crates, rekordbox, Folders). Without `--write` it is a preview that writes
   nothing. It writes only under `PIONEER/` (and `.tornamesa/`, below), through temporary names, never deletes, refuses the
   computer's own drive (it checks the real disk, even when the folder has Serato data), and needs
-  `--replace` to replace an existing export, never together with `--limit`. CLI only for now; the app
-  screen comes in phase 6.
+  `--replace` to replace an existing export, never together with `--limit`. In the
+  app, `PreparePanel.tsx` does the same after a scan: `check` says whether an export is already there or the
+  drive is refused, the user says yes, `prepare` writes and sends progress events, and `stop` ends the run.
+  The track database is written last, so a stopped run leaves the old one in place.
 
 - `beats.rs` finds the grid of a track that no DJ program has one for, when `--beats` is given. The
   Beat This! model scores 50 frames a second; `fit` looks for the one steady tempo behind the beats and

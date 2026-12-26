@@ -47,6 +47,7 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 | `src/` | React + Vite + TypeScript UI (drive picker, preparation modes). |
 | `src/drives.ts` | Pure UI logic: player support labels, modes, drive order. |
 | `src/scan.ts` | Scan report types and display helpers. |
+| `src/prepare.ts` | What step 4 says before, during and after preparing a drive. |
 | `src-tauri/src/drives.rs` | Which file systems Pioneer players read; drive descriptions. |
 | `src-tauri/src/audio.rs` | Which files a player can play, from their headers. |
 | `src-tauri/src/serato.rs` | Serato library, crates and file-tag cues/grids (read-only). |
@@ -58,7 +59,7 @@ exportExt.pdb and the USBANLZ analysis files). Same conventions as the other Ora
 | `src-tauri/src/pdb.rs` | Writes export.pdb / exportExt.pdb (defaults in `pdb_defaults.rs`, generated). |
 | `src-tauri/src/export.rs` | "Prepare": writes the drive's `PIONEER` folder; preview by default. |
 | `src-tauri/src/tracks.rs` | The read-only scan: sources per mode, playlists, report. |
-| `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--scan`, `--version`). |
+| `src-tauri/src/main.rs` | Tauri commands and the CLI (`--drives`, `--scan`, `--prepare`, `--version`). |
 | `tests/` | Node test runner specs for the UI logic. |
 | `docs/ARCHITECTURE.md` | Colored diagrams of parts and data flow. |
 | `docs/RESEARCH.md` | Pioneer USB formats, players, libraries, licences and the phased plan. |
