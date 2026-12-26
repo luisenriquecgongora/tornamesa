@@ -71,6 +71,7 @@ with stems and console control. Same conventions as the other Oracliom repos.
 | `src-tauri/src/analyze.rs` | Finds beat and key for a whole folder while no deck plays. |
 | `src-tauri/src/brain.rs`, `src/brain.ts` | The optional AI helper through SyntheticBrain, like Yapper; checks every answer. |
 | `src/crates.ts` | Smart and fixed crates made in Tornamesa. |
+| `src/tree.ts`, `src/Explorer.tsx` | Crates and folders as a tree beside the song list. |
 | `src-tauri/src/library.rs` | Song list, crates and folders for the DJ screen. |
 | `src-tauri/live/` | The DJ engine crate: decks, sync, mixer, sampler, stems, sound cards, ASIO. |
 | `src/LiveView.tsx`, `src/live.ts` | The DJ screen and its pure logic. |
@@ -104,6 +105,8 @@ with stems and console control. Same conventions as the other Oracliom repos.
   against real music with `TORNAMESA_BEATS_CHECK=<folder> cargo test --release real_music -- --nocapture`.
 - Tests that write must use a throwaway folder containing `_Serato_`, so it is taken as the drive root;
   otherwise the root is the volume (`C:\`). `export::prepare` refuses the system drive, so they call `prepare_unguarded`.
+- The Play screen must fit in 980x640 with no page scroll: only the crates and the song list scroll. A 1080-line
+  screen at 150% leaves about 670 pixels, so check `live.css` changes at that height.
 - Node's type stripping keeps `import { type X }` as a runtime import: use `import type { X }` in
   modules the tests load.
 
