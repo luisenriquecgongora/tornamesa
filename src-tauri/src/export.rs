@@ -1,10 +1,11 @@
 //! "Prepare": writes the drive's `PIONEER` folder so players can use it with no laptop: one
 //! analysis folder per track (beat grid, cues, waveforms) and the track database with playlists.
-//! Music files are only read. Nothing outside `PIONEER/` is written, nothing is deleted, and an
-//! existing rekordbox export is only replaced when the caller says so.
+//! Music files are only read. Nothing outside `PIONEER/` (and `.tornamesa/`, for beats found by
+//! listening) is written, nothing is deleted, and an existing rekordbox export is only replaced when the caller says so.
 
 use crate::anlz;
 use crate::audio;
+use crate::beats;
 use crate::pdb;
 use crate::rekordbox_xml::{self, RbLibrary};
 use crate::serato::{self, path_key};
@@ -26,6 +27,8 @@ pub struct Options {
     pub replace: bool,
     /// Only the first N tracks (in path order), for trying things out.
     pub limit: Option<usize>,
+    /// Listen to tracks that have no grid and find their beats (slow; only when writing).
+    pub beats: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -45,9 +48,12 @@ pub struct Report {
     pub tracks: usize,
     pub skipped_unplayable: usize,
     pub with_grid: usize,
-    /// Tracks with no DJ beat grid: playable, but without grid until Tornamesa's own beat
-    /// analysis (phase 5).
+    /// Tracks written with no beat grid: playable, but without sync.
     pub without_grid: usize,
+    /// Of `with_grid`, the ones whose beats Tornamesa found itself.
+    pub beats_found: usize,
+    /// Tracks listened to that have no steady beat.
+    pub beats_unclear: usize,
     pub with_cues: usize,
     pub cue_points: usize,
     pub playlists: usize,
@@ -79,6 +85,8 @@ struct Out {
     sample_rate: u32,
     bits: Option<u32>,
     has_grid: bool,
+    /// Tornamesa listened to it: whether it found a steady beat.
+    listened: Option<bool>,
     cue_points: usize,
     analyze_path: String,
     playlist: String,
@@ -250,6 +258,7 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
     };
     let rb_index = rb.by_name_and_size();
 
+    let saved = beats::Saved::open(&root);
     let done = AtomicUsize::new(0);
     let failures = Mutex::new(Vec::<Failure>::new());
     let written = AtomicUsize::new(0);
@@ -284,8 +293,20 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
             let db = library.tracks.get(&key);
             let rbt = if use_rekordbox { rb_index.get(&(file_name.to_lowercase(), size)).map(|i| &rb.tracks[*i]) } else { None };
 
-            let analysis = match waveform::analyse(path) {
-                Ok(a) if a.duration_ms > 0 => a,
+            let known = Known {
+                serato_grid: !tags.grid.is_empty(),
+                serato_cues: !tags.markers.cues.is_empty() || !tags.markers.loops.is_empty(),
+                rekordbox_grid: rbt.is_some_and(|t| !t.tempos.is_empty()),
+                rekordbox_cues: rbt.is_some_and(|t| !t.marks.is_empty()),
+            };
+            let (grid_from, cues_from) = choose(mode, known);
+            // Beats found earlier are used even in a preview; listening waits for a real run.
+            let stamp = beats::stamp(path);
+            let earlier = if opts.beats && grid_from == Source::Analysis { saved.get(&key, stamp) } else { None };
+            let listen = opts.beats && opts.write && grid_from == Source::Analysis && earlier.is_none();
+
+            let (analysis, sound) = match waveform::analyse_with_sound(path, listen) {
+                Ok(a) if a.0.duration_ms > 0 => a,
                 Ok(_) => {
                     fail(path, "no audio decoded".into());
                     return None;
@@ -295,17 +316,27 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
                     return None;
                 }
             };
-            let known = Known {
-                serato_grid: !tags.grid.is_empty(),
-                serato_cues: !tags.markers.cues.is_empty() || !tags.markers.loops.is_empty(),
-                rekordbox_grid: rbt.is_some_and(|t| !t.tempos.is_empty()),
-                rekordbox_cues: rbt.is_some_and(|t| !t.marks.is_empty()),
-            };
-            let (grid_from, cues_from) = choose(mode, known);
+            let mut heard = earlier;
+            if listen {
+                match beats::find(&sound) {
+                    Ok(grid) => {
+                        heard = Some(grid);
+                        if let Err(e) = saved.put(&key, stamp, grid) {
+                            fail(path, format!("could not save its beats: {e}"));
+                        }
+                    }
+                    Err(e) => fail(path, e),
+                }
+            }
+            drop(sound);
+            let tag_bpm = tags.bpm.or(db.and_then(|d| d.bpm)).or(rbt.and_then(|t| t.bpm));
             let beats = match grid_from {
                 Source::Serato => anlz::beats_from_serato(&tags.grid, analysis.duration_ms),
                 Source::Rekordbox => rbt.map(|t| anlz::beats_from_rekordbox(&t.tempos, analysis.duration_ms)).unwrap_or_default(),
-                _ => Vec::new(),
+                Source::Analysis => heard
+                    .flatten()
+                    .map(|g| anlz::beats_from_analysis(&g.like_tag(tag_bpm), analysis.duration_ms))
+                    .unwrap_or_default(),
             };
             let cues = match cues_from {
                 Some(Source::Serato) => anlz::cues_from_serato(&tags.markers.cues, &tags.markers.loops),
@@ -342,9 +373,7 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
             let bpm = beats
                 .first()
                 .map(|b| b.bpm)
-                .or(tags.bpm)
-                .or(db.and_then(|d| d.bpm))
-                .or(rbt.and_then(|t| t.bpm))
+                .or(tag_bpm)
                 .unwrap_or(0.0);
             let musical_key = tags
                 .key
@@ -372,6 +401,7 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
                 sample_rate: analysis.sample_rate,
                 bits: analysis.bits,
                 has_grid: !beats.is_empty(),
+                listened: heard.map(|g| g.is_some()),
                 cue_points: cues.len(),
                 analyze_path: format!("/{dir}/ANLZ0000.DAT"),
                 playlist: folder_playlist(folder, path),
@@ -505,6 +535,8 @@ fn prepare_unguarded(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -
         skipped_unplayable: skipped.into_inner(),
         with_grid: outs.iter().filter(|o| o.has_grid).count(),
         without_grid: outs.iter().filter(|o| !o.has_grid).count(),
+        beats_found: outs.iter().filter(|o| o.listened == Some(true)).count(),
+        beats_unclear: outs.iter().filter(|o| o.listened == Some(false)).count(),
         with_cues: outs.iter().filter(|o| o.cue_points > 0).count(),
         cue_points: outs.iter().map(|o| o.cue_points).sum(),
         playlists,
@@ -521,6 +553,9 @@ pub fn summary(r: &Report) -> String {
         "{verb}: {} tracks in {:.0} s\n  beat grid: {} (no grid yet: {})\n  cues: {} tracks, {} points\n  playlists: {}\n  skipped (player can't play): {}\n",
         r.tracks, r.seconds, r.with_grid, r.without_grid, r.with_cues, r.cue_points, r.playlists, r.skipped_unplayable
     );
+    if r.beats_found + r.beats_unclear > 0 {
+        s += &format!("  beats found by listening: {} (no steady beat: {})\n", r.beats_found, r.beats_unclear);
+    }
     if r.wrote {
         s += &format!("  wrote {} files, {:.1} MB, to {}\n", r.files_written, r.bytes_written as f64 / 1e6, r.pioneer_dir);
     }
@@ -561,7 +596,7 @@ mod tests {
         let on_system = |p: &Path| is_system_root(&volume_root(p).unwrap());
         let write = |folder: PathBuf| {
             let scan = tracks::Options { folder, mode: Mode::Auto, rekordbox_xml: None };
-            prepare(&Options { scan, write: true, replace: true, limit: Some(0) }, &|_, _| {})
+            prepare(&Options { scan, write: true, replace: true, limit: Some(0), beats: false }, &|_, _| {})
         };
         // Skipped where the temporary folder or the checkout is on another drive.
         if on_system(&music) {
@@ -657,7 +692,7 @@ mod tests {
         }
         let scan = || tracks::Options { folder: drive.join("Music"), mode: Mode::Auto, rekordbox_xml: None };
         assert_eq!(tracks::scan(&scan(), &|_, _| {}).unwrap().with_key, 5);
-        prepare_unguarded(&Options { scan: scan(), write: true, replace: false, limit: None }, &|_, _| {}).unwrap();
+        prepare_unguarded(&Options { scan: scan(), write: true, replace: false, limit: None, beats: false }, &|_, _| {}).unwrap();
         let pdb = std::fs::read(drive.join("PIONEER/rekordbox/export.pdb")).unwrap();
         use rekordcrate::pdb::PageType;
         let albums = rows(&pdb, PageType::Albums);
@@ -684,6 +719,7 @@ mod tests {
             write,
             replace,
             limit: None,
+            beats: false,
         };
         let prepare = prepare_unguarded;
 
@@ -715,6 +751,41 @@ mod tests {
         assert!(limited.unwrap_err().contains("--limit 1"));
         assert_eq!(snapshot(&drive), after, "a limited run never shrinks an existing export");
         assert!(prepare(&opts(true, true), &|_, _| {}).unwrap().replaced_export);
+        std::fs::remove_dir_all(&drive).unwrap();
+    }
+
+    /// Listening is opt-in, waits for a real run, fills only missing grids and is remembered.
+    #[test]
+    fn finds_beats_only_when_asked_and_remembers_them() {
+        let drive = std::env::temp_dir().join(format!("tornamesa-listen-{}", std::process::id()));
+        std::fs::create_dir_all(drive.join("_Serato_")).unwrap();
+        std::fs::create_dir_all(drive.join("Music")).unwrap();
+        let song = drive.join("Music/Song.wav");
+        wav(&song, 25);
+        let sound = crate::beats::tests::song(44_100, 25.0, 126.0, 0.4);
+        let mut bytes = std::fs::read(&song).unwrap()[..44].to_vec();
+        bytes.extend(sound.iter().flat_map(|v| ((v.clamp(-1.0, 1.0) * 32_000.0) as i16).to_le_bytes()));
+        std::fs::write(&song, &bytes).unwrap();
+        let run = |write, replace, beats| {
+            let scan = tracks::Options { folder: drive.join("Music"), mode: Mode::Auto, rekordbox_xml: None };
+            prepare_unguarded(&Options { scan, write, replace, limit: None, beats }, &|_, _| {}).unwrap()
+        };
+        let found = |r: &Report| (r.with_grid, r.beats_found, r.beats_unclear);
+
+        assert_eq!(found(&run(false, false, true)), (0, 0, 0), "a preview does not listen");
+        assert!(!drive.join(".tornamesa").exists() && !drive.join("PIONEER").exists());
+        assert_eq!(found(&run(true, false, false)), (0, 0, 0), "off by default");
+        assert!(!drive.join(".tornamesa").exists());
+
+        assert_eq!(found(&run(true, true, true)), (1, 1, 0));
+        let pdb = std::fs::read(drive.join("PIONEER/rekordbox/export.pdb")).unwrap();
+        let songs = rows(&pdb, rekordcrate::pdb::PageType::Tracks);
+        assert!(songs[0].contains("tempo: 12600"), "{songs:?}");
+        let saved = std::fs::read(drive.join(".tornamesa/beats.jsonl")).unwrap();
+        assert_eq!(found(&run(false, false, true)), (1, 1, 0), "a preview uses what is already known");
+        run(true, true, true);
+        assert_eq!(std::fs::read(drive.join(".tornamesa/beats.jsonl")).unwrap(), saved, "not worked out twice");
+        assert_eq!(std::fs::read(&song).unwrap(), bytes, "music is only read");
         std::fs::remove_dir_all(&drive).unwrap();
     }
 }

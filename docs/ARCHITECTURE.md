@@ -30,7 +30,9 @@ flowchart LR
     scan --> report["Scan report<br/>ready / needs analysis /<br/>won't play · playlists"]:::output
     main --> prep["export.rs<br/>Prepare: per track, in parallel"]:::ours
     music --> wave["waveform.rs<br/>decode · measure"]:::ours
-    audio & tags & rb & wave --> prep
+    wave -- "sound, with --beats" --> beats["beats.rs<br/>tempo and beat positions<br/>(Beat This! model)"]:::ours
+    beats <--> saved["Drive: .tornamesa/<br/>beats already found"]:::output
+    audio & tags & rb & wave & beats --> prep
     prep --> anlzw["anlz.rs<br/>ANLZ0000.DAT / .EXT"]:::ours
     prep --> pdbw["pdb.rs<br/>export.pdb · exportExt.pdb"]:::ours
     anlzw & pdbw --> drive["Drive: PIONEER/ only"]:::output
@@ -63,10 +65,19 @@ flowchart LR
 - `export.rs` is "Prepare": for every playable track it decodes the audio, takes the grid and cues from
   the mode's source, writes the track's analysis folder, then writes the database with one playlist
   folder per source (Serato crates, rekordbox, Folders). Without `--write` it is a preview that writes
-  nothing. It writes only under `PIONEER/`, through temporary names, never deletes, refuses the
+  nothing. It writes only under `PIONEER/` (and `.tornamesa/`, below), through temporary names, never deletes, refuses the
   computer's own drive (it checks the real disk, even when the folder has Serato data), and needs
   `--replace` to replace an existing export, never together with `--limit`. CLI only for now; the app
   screen comes in phase 6.
+
+- `beats.rs` finds the grid of a track that no DJ program has one for, when `--beats` is given. The
+  Beat This! model scores 50 frames a second; `fit` looks for the one steady tempo behind the beats and
+  refuses the track when under half of them agree; `attack_shift` then moves the grid onto the start of
+  the sound, because the model is 3 to 15 ms late. It listens to three 30-second parts first, and to the
+  rest only when those do not clearly agree. A tag at half or double the tempo decides between the two.
+  Results are appended to `.tornamesa/beats.jsonl` one by one, so a stopped run continues. The model runs
+  one part at a time, on every core, to keep memory low. A preview only uses results already saved.
+  Not covered yet: tracks whose beat jumps at an edit, and key detection.
 
 ## Where it is going
 
@@ -77,7 +88,7 @@ flowchart LR
     rb["rekordbox library on this PC<br/>read only"]:::input
     mode{"Mode<br/>Mixed · From Serato · Automatic"}:::gate
     scan["Track scan<br/>(phase 2)"]:::ours
-    ana["Own analysis<br/>Beat This!, key, waveforms<br/>(phase 5)"]:::ours
+    ana["Own analysis<br/>beats, waveforms; key later<br/>(phase 5)"]:::ours
     anlz["PIONEER/USBANLZ<br/>.DAT .EXT .2EX (phase 3)"]:::output
     pdb["PIONEER/rekordbox<br/>export.pdb + exportExt.pdb (phase 4)"]:::output
     one["exportLibrary.db<br/>OneLibrary, experimental (phase 7)"]:::output
