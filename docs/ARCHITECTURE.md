@@ -49,14 +49,16 @@ flowchart LR
   Serato writes into each file's ID3 tag (MP3, and the `id3 ` chunk of WAV/AIFF). M4A and FLAC tags
   are not read yet, so their Serato cues are not carried over.
 - `rekordbox_xml.rs` reads rekordbox's XML export. Moved files are matched by file name and size.
+  A damaged, cut-off or unrelated file is refused, so half a library never passes for a whole one.
   The encrypted `master.db` is never opened.
 - `tracks.rs` combines them per mode, in parallel, and builds the report. Nothing is written.
+  Automatic mode ignores Serato and rekordbox but keeps the BPM and key in ordinary ID3 tags.
 - `anlz.rs` builds the player's analysis files (`ANLZ0000.DAT` / `.EXT`): path, beat grid (from Serato
   grid markers or rekordbox tempos), hot cues and memory cues/loops with colours, and the waveform
   sections. `waveform.rs` computes those: it decodes a track (symphonia), measures it 150 times a second
   and encodes the values with a scaling fitted to rekordbox's own waveforms.
 - `pdb.rs` writes the track database: 4096-byte DeviceSQL pages with tracks, artists, albums, genres,
-  keys, playlists and their entries, plus the default rows every rekordbox export has (colours, browse
+  keys, playlists and their entries (an album is its name plus its album artist), plus the default rows every rekordbox export has (colours, browse
   menu, My Tag categories, in `pdb_defaults.rs`).
 - `export.rs` is "Prepare": for every playable track it decodes the audio, takes the grid and cues from
   the mode's source, writes the track's analysis folder, then writes the database with one playlist

@@ -1,5 +1,5 @@
 // Tornamesa: get a music drive ready for Pioneer DJ players with no laptop.
-// Read-only so far: it lists drives, and scans a music folder for what the player files will need.
+// The window lists drives and scans a music folder; the command line can also prepare a drive.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod anlz;
@@ -110,6 +110,10 @@ fn cli_prepare(args: &[String]) -> Result<(), String> {
         replace: has("--replace"),
         limit: flag_value(args, "--limit").map(|n| n.parse().map_err(|_| format!("--limit needs a number, got {n}"))).transpose()?,
     };
+    let folder = std::path::absolute(&opts.scan.folder).unwrap_or_else(|_| opts.scan.folder.clone());
+    if let Some(w) = list_drives().ok().and_then(|d| drives::unreadable_warning(&folder.to_string_lossy(), &d)) {
+        eprintln!("{w}");
+    }
     let report = export::prepare(&opts, &|done, total| eprint!("\r{done}/{total} tracks"))?;
     eprintln!();
     if has("--json") {
